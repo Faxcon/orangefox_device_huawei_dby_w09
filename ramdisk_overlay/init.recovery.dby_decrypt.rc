@@ -1,4 +1,4 @@
-# Huawei MatePad 11 (DBY-W09) FBE + hardware wrappedkey decryption init
+# Huawei MatePad 11 (DBY-W09) FBE + hardware wrappedkey decryption init (OrangeFox fox_16.0)
 # Note: /vendor/bin/qseecomd, libQSEEComAPI.so, libdrmfs.so, libdiag.so,
 # liboeminfo.so, libc_secshared.so, libqcbor.so, librpmb.so, libssd.so,
 # libGPreqcancel*.so, libtime_genoff.so and /vendor/bin/oeminfo_nvm_server
@@ -32,7 +32,7 @@ on fs
 
     # Start them here and not "on init": both our init.rc and Huawei's mount binderfs then. A manager
     # started in between stays on the first mount, where nobody finds it. Keymaster cannot register
-    # and TWRP aborts with a black screen.
+    # and recovery aborts with a black screen.
     start servicemanager
     start hwservicemanager
     start vndservicemanager
@@ -49,10 +49,12 @@ on property:crypto.ready=1 && property:hwservicemanager.ready=true
 on property:sys.listeners.registered=true
     start keymaster-4-0-qti
     start gatekeeper-1-0-qti
+    start keystore2
 
 on property:vendor.sys.listeners.registered=true
     start keymaster-4-0-qti
     start gatekeeper-1-0-qti
+    start keystore2
 
 on property:twrp.all.users.decrypted=true
     setprop crypto.ready 0
@@ -90,17 +92,3 @@ service gatekeeper-1-0-qti /system/bin/android.hardware.gatekeeper@1.0-service-q
     seclabel u:r:recovery:s0
     oneshot
     disabled
-
-service keystore_auth /system/bin/keystore_auth
-    oneshot
-    user system
-    group root
-    disabled
-    seclabel u:r:recovery:s0
-
-# keystore is started and stopped on demand by TWRP
-service keystore /system/bin/keystore /tmp/misc/keystore
-    user root
-    group root drmrpc readproc log
-    disabled
-    seclabel u:r:recovery:s0

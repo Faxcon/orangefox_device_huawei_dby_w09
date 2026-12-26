@@ -7,6 +7,7 @@ init and ueventd skip .rc files that others may write to, and cannot start progr
 execute bit. Both mistakes only show on the tablet, as a kernel panic or a black screen.
 """
 import gzip
+import lzma
 import os
 import re
 import struct
@@ -19,7 +20,12 @@ def read_ramdisk(image):
     kernel, ramdisk = struct.unpack_from("<I4xI", data, 8)
     page = struct.unpack_from("<I", data, 36)[0]
     start = page * (1 + (kernel + page - 1) // page)
-    cpio, pos, files = gzip.decompress(data[start:start + ramdisk]), 0, {}
+    blob = data[start:start + ramdisk]
+    if blob[:2] == b"\x1f\x8b":
+        cpio = gzip.decompress(blob)
+    else:
+        cpio = lzma.decompress(blob)
+    pos, files = 0, {}
     while cpio[pos:pos + 6] == b"070701":
         mode, size, length = (int(cpio[pos + o:pos + o + 8], 16) for o in (14, 54, 94))
         name = cpio[pos + 110:pos + 109 + length].decode()
@@ -67,7 +73,7 @@ def main():
         for match in re.finditer(r"^service\s+(\S+)\s+(\S+)(?:[ \t]+(\S+))?", body.decode(), re.M):
             services += 1
             service, program, argument = match.groups()
-            if service == "charger":  # disabled, this TWRP has no off-mode charging screen
+            if service in ("charger", "health-hal-2-0"):  # disabled; no off-mode charger / legacy health HAL absent on fox_16.0
                 continue
             if not check(program, True):
                 errors.append("%s: %s cannot be started (%s)" % (service, program, name))

@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+COMPRESS="gzip"
+if [ "${1:-}" = "--lzma" ]; then
+    COMPRESS="lzma"
+    shift
+fi
+
 if [ $# -lt 2 ]; then
-    echo "Usage: $0 <ramdisk_root_dir> <output_img>"
+    echo "Usage: $0 [--lzma] <ramdisk_root_dir> <output_img>"
     echo "Needs mkbootfs and mkbootimg in PATH (out/host/linux-x86/bin after the build)"
     exit 1
 fi
@@ -17,13 +23,17 @@ touch "$TMP_DIR/empty_kernel"
 # disk: init and ueventd skip .rc files that the group may write to. ueventd then finds no firmware
 # and the IPA driver panics three seconds into the boot.
 mkbootfs "$RD_DIR" > "$TMP_DIR/ramdisk.cpio"
-gzip -9 < "$TMP_DIR/ramdisk.cpio" > "$TMP_DIR/ramdisk.gz"
+if [ "$COMPRESS" = "lzma" ]; then
+    lzma -9 < "$TMP_DIR/ramdisk.cpio" > "$TMP_DIR/ramdisk.packed"
+else
+    gzip -9 < "$TMP_DIR/ramdisk.cpio" > "$TMP_DIR/ramdisk.packed"
+fi
 
 # Same OS version and patch level as the ROM's boot image: keymaster may compare them with the ones
 # the /data keys were made with. The recovery kernel image needs the same values.
 mkbootimg \
     --kernel "$TMP_DIR/empty_kernel" \
-    --ramdisk "$TMP_DIR/ramdisk.gz" \
+    --ramdisk "$TMP_DIR/ramdisk.packed" \
     --base 0x80000000 \
     --kernel_offset 0x00008000 \
     --ramdisk_offset 0x02000000 \
@@ -37,7 +47,7 @@ mkbootimg \
     -o "$OUT_IMG"
 
 SIZE=$(stat -c%s "$OUT_IMG")
-echo "Created: $OUT_IMG ($SIZE bytes)"
+echo "Created ($COMPRESS): $OUT_IMG ($SIZE bytes)"
 if [ "$SIZE" -gt 33554432 ]; then
     echo "ERROR: Image exceeds the 32 MB (33554432 bytes) recovery_ramdisk partition limit!"
     exit 1

@@ -26,7 +26,7 @@ cp -a "$PRODUCT/recovery/root" "$STAGE"
 rm -f "$STAGE/Image.gz" "$STAGE/adb_keys"   # unused kernel copy, personal adb key
 
 # Copy standalone/system outputs that are not always copied into recovery/root automatically.
-for f in lib64/libion.so bin/lptools_static; do
+for f in lib64/libion.so lib64/libsysutils.so bin/lptools_static; do
     if [ -f "$PRODUCT/system/$f" ]; then
         cp "$PRODUCT/system/$f" "$STAGE/system/$f"
     fi
@@ -42,9 +42,42 @@ for f in lib64/libminuitwrp.so lib64/libtwrpfscrypt.so; do
 done
 cp "$LIBXML2" "$STAGE/system/lib64/libxml2.so"
 
+# Overlay DBY-W09 files WITHOUT replacing Android 16's system/etc/init/hw/init.rc
 cp -a "$HERE/ramdisk_overlay/." "$STAGE/"
 rm -f "$STAGE/prop_additions.txt"
 mkdir -p "$STAGE/external_sd"
+
+# Patch fox_16.0's own init.rc minimally so dby_twrp_usb.sh controls recovery launch
+# (avoiding a double launch and waiting for keymaster@4.0/gatekeeper@1.0 registration).
+python3 - "$STAGE/system/etc/init/hw/init.rc" <<'PY'
+import sys, re
+p = sys.argv[1]
+with open(p, "r") as f:
+    s = f.read()
+# Disable auto-start of `service recovery` (dby_twrp_usb.sh starts /system/bin/recovery)
+def add_disabled(m):
+    block = m.group(0)
+    if re.search(r"^\s+disabled\b", block, re.M):
+        return block
+    return block.rstrip("\n") + "\n    disabled\n"
+s2, n = re.subn(r"^service recovery /system/bin/recovery(?:\n[ \t]+[^\n]*)*", add_disabled, s, count=1, flags=re.M)
+assert n == 1, "service recovery block not found in init.rc"
+# Ensure pstore mount and MTP functionfs exist in `on fs`
+add_fs = []
+if "mount pstore pstore /sys/fs/pstore" not in s2:
+    add_fs.append("    mount pstore pstore /sys/fs/pstore")
+if "mkdir /config/usb_gadget/g1/functions/ffs.mtp" not in s2:
+    add_fs.append("    mkdir /config/usb_gadget/g1/functions/ffs.mtp")
+if "mkdir /dev/usb-ffs/mtp" not in s2:
+    add_fs.append("    mkdir /dev/usb-ffs/mtp 0770 mtp mtp")
+    add_fs.append("    mount functionfs mtp /dev/usb-ffs/mtp rmode=0770,fmode=0660,uid=1024,gid=1024,no_disconnect=1")
+if add_fs:
+    s2 += "\n# DBY-W09 additions\non fs\n" + "\n".join(add_fs) + "\n"
+with open(p, "w") as f:
+    f.write(s2)
+print("Patched init.rc cleanly (disabled auto-recovery, added pstore/mtp if missing)")
+PY
+
 # Keep default.prop and prop.default synchronized (tested Huawei init layout)
 rm -f "$STAGE/default.prop"
 cp "$STAGE/prop.default" "$STAGE/default.prop"
@@ -60,5 +93,5 @@ for props in "$STAGE/prop.default" "$STAGE/default.prop"; do
 done
 
 bash "$HERE/scripts/stage_crypto_blobs.sh" "$VENDOR" "$STAGE"
-PATH="$PWD/out/host/linux-x86/bin:$PATH" bash "$HERE/scripts/repack_recovery_ramdisk.sh" "$STAGE" "$OUTPUT"
+PATH="$PWD/out/host/linux-x86/bin:$PATH" bash "$HERE/scripts/repack_recovery_ramdisk.sh" ${REPACK_OPTS:-} "$STAGE" "$OUTPUT"
 python3 "$HERE/scripts/check_ramdisk.py" "$OUTPUT"
