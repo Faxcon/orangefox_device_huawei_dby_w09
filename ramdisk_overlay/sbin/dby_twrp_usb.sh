@@ -115,11 +115,9 @@ sleep 4
 killall aptouch_daemon 2>/dev/null
 /vendor/bin/aptouch_daemon </dev/null > /tmp/aptouch.log 2>&1 &
 echo "APTOUCH_PID=$!" >> "$LOG"
-echo 2500 > /sys/class/backlight/panel0-backlight/brightness 2>/dev/null
 
 # MTP / FastbootD gecisi / UDC sifirlamasi tamamlanana kadar bekle
 sleep 8
-echo 2500 > /sys/class/backlight/panel0-backlight/brightness 2>/dev/null
 
 if [ "$FASTBOOT_MODE" = "1" ]; then
     echo "SKIP_ADB_FOR_FASTBOOTD" >> "$LOG"
