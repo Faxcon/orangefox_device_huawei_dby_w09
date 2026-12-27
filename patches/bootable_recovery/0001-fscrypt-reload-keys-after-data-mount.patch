@@ -1,0 +1,17 @@
+diff --git a/partition.cpp b/partition.cpp
+index 1914cf4..ce9d83e 100644
+--- a/partition.cpp
++++ b/partition.cpp
+@@ -1784,6 +1784,12 @@ bool TWPartition::Mount(bool Display_Error) {
+ 	}
+ 
+ exit:
++#ifdef TW_INCLUDE_FBE
++	// DBY-W09: F2FS wipes the fs keyring on unmount; restore cached keys after mounting /data.
++	if (Is_FBE && Mount_Point == "/data" && !android::keystore::Reload_Keys())
++		LOGINFO("Unable to put the encryption keys back into '%s'\n", Mount_Point.c_str());
++#endif
++
+ 	if (Removable)
+ 		Update_Size(Display_Error);
+ 

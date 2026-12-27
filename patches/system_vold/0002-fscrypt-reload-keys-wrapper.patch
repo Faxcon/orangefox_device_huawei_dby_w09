@@ -1,0 +1,37 @@
+diff --git a/Decrypt.cpp b/Decrypt.cpp
+index 5f2200c..445cf56 100755
+--- a/Decrypt.cpp
++++ b/Decrypt.cpp
+@@ -16,6 +16,7 @@
+ 
+ #include "Decrypt.h"
+ #include "FsCrypt.h"
++#include "KeyUtil.h"
+ #include <fscrypt/fscrypt.h>
+ 
+ #include <map>
+@@ -187,6 +188,12 @@ extern "C" bool lookup_ref_tar(fscrypt_policy *fep, uint8_t* policy) {
+ 	return true;
+ }
+ 
++extern "C" bool Reload_Keys() {
++	bool ok = android::vold::restoreCachedKeys("/data");
++	printf("DBY_DBG: Reload_Keys(/data)=%d\n", ok ? 1 : 0);
++	return ok;
++}
++
+ extern "C" bool Decrypt_DE() {
+ 	printf("Attempting to initialize DE keys\n");
+ 	if (!fscrypt_initialize_systemwide_keys()) { // this deals with the overarching device encryption
+diff --git a/Decrypt.h b/Decrypt.h
+index ff926dc..8d2ce24 100755
+--- a/Decrypt.h
++++ b/Decrypt.h
+@@ -37,6 +37,7 @@ namespace keystore {
+     void copySqliteDb();
+     int Get_Password_Type(const userid_t user_id, std::string& filename);
+     bool Decrypt_DE();
++    bool Reload_Keys();
+     bool Decrypt_User(const userid_t user_id, const std::string& Password);
+ }
+ }
