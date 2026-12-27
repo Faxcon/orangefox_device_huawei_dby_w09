@@ -119,6 +119,14 @@ bash device/huawei/dby_w09/scripts/build_ramdisk.sh \
 5. **A-only dynamic partitions:** Explicitly sets `AB_OTA_UPDATER := false` in `BoardConfig.mk` (Android 16 defaults it to `true`), removing the bogus `Switch Slot` menu and fixing `Prepare_Super_Volume()` for `system`, `vendor`, `odm`, `hw_product`, and `cust`.
 6. **Tablet battery icon scaling:** Uses `scale_theme_min()` and `finalImage->GetWidth()/GetHeight()` in `gui/battery.cpp` so `retainaspect="1"` battery icons and dynamic fill bars align cleanly at `1600×2560`.
 
+## Optional Charge Limit (Recovery Only, Default OFF)
+
+A device-tree-only background script (`ramdisk_overlay/sbin/dby_charge_limit.sh`, no OrangeFox UI modifications) lets users cap battery charge inside recovery:
+
+- Put a limit between `50` and `99` (e.g. `80` or `LIMIT=80`) in `/sdcard/Fox/charge_limit.conf` (or `/external_sd/Fox/charge_limit.conf`).
+- At `>= limit`, it writes `0` to `/sys/class/power_supply/battery/charging_enabled` (hardware-verified: switches to `Not charging`, `~0 mA`); at `<= limit - 5`, it resumes charging (`1`).
+- Remove the file or write `0` to disable; when absent or invalid, charging is always left enabled.
+
 ## Repository Structure
 
 - `AndroidProducts.mk`, `BoardConfig.mk`, `device.mk`, `twrp_dby_w09.mk`, `vendorsetup.sh` — OrangeFox `fox_16.0` (`R12.0`) device configuration

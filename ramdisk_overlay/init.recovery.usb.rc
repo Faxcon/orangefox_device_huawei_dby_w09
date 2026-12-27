@@ -1,3 +1,4 @@
 on boot
     start adbd
     start dby_twrp_usb
+    start dby_charge_limit

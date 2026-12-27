@@ -95,3 +95,9 @@ service gatekeeper-1-0-qti /system/bin/android.hardware.gatekeeper@1.0-service-q
     seclabel u:r:recovery:s0
     oneshot
     disabled
+
+service dby_charge_limit /system/bin/sh /sbin/dby_charge_limit.sh
+    user root
+    group root
+    seclabel u:r:recovery:s0
+    disabled
