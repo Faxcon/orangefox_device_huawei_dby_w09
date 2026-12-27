@@ -34,6 +34,11 @@ done
 if [ -f "$PRODUCT/system/system_ext/bin/hwservicemanager" ] && [ ! -f "$STAGE/system/bin/hwservicemanager" ]; then
     cp "$PRODUCT/system/system_ext/bin/hwservicemanager" "$STAGE/system/bin/hwservicemanager"
 fi
+# Always use the recovery-built servicemanager.recovery (bypass SELinux in recovery);
+# `m recovery` can overwrite recovery/root/system/bin/servicemanager with the non-recovery build.
+if [ -f "$PRODUCT/obj/EXECUTABLES/servicemanager.recovery_intermediates/servicemanager" ]; then
+    cp -f "$PRODUCT/obj/EXECUTABLES/servicemanager.recovery_intermediates/servicemanager" "$STAGE/system/bin/servicemanager"
+fi
 # Legacy TWRP 11 targets (not present separately in fox_16.0, kept optional for reference)
 for f in lib64/libminuitwrp.so lib64/libtwrpfscrypt.so; do
     if [ -f "$PRODUCT/system/$f" ]; then
