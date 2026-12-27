@@ -40,6 +40,9 @@ on fs
 on property:ro.crypto.state=encrypted && property:ro.crypto.type=file
     install_keyring
 
+on property:hwservicemanager.ready=true
+    start health-hal-2-1
+
 on property:ro.crypto.state=encrypted && property:hwservicemanager.ready=true
     start dby_prepdecrypt
 
