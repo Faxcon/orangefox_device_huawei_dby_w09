@@ -1,6 +1,6 @@
 # OrangeFox Recovery (`fox_16.0`) Device Tree for Huawei MatePad 11 (DBY-W09)
 
-> **Status:** Work in progress (unofficial port — **binaries compiled cleanly; final `Fox_Before_Recovery_Image` packaging and device boot test pending**).  
+> **Status:** Working unofficial Alpha port — verified on hardware with LineageOS 22.2 (Android 15), including full `/data` decryption (both unlocked and PIN/pattern locked), all 5 dynamic `super` partitions, FastbootD, MTP, real `adb sideload`, backup, USB-OTG, MicroSD, and theme persistence.  
 > **Default Branch:** `fox_16.0` (targets the official [`OrangeFox/Manifest`](https://gitlab.com/OrangeFox/Manifest) `fox_16.0` / Android 16 / `R12.0` manifest).  
 > **Origin:** Forked from the decryption-capable TWRP 11 tree [`Faxcon/twrp_device_huawei_dby_w09`](https://github.com/Faxcon/twrp_device_huawei_dby_w09) (`twrp-11` @ `e0245da`).
 
@@ -11,7 +11,7 @@
 | **Device** | Huawei MatePad 11 (2021) |
 | **Model / Codename** | `DBY-W09` (`dby_w09`) |
 | **SoC** | Qualcomm Snapdragon 865 (`SM8250` / `kona`) |
-| **Architecture** | `arm64-v8a` / `armeabi-v7a` |
+| **Architecture** | `arm64-v8a` / `armeabi-v7a` (A-only, `AB_OTA_UPDATER := false`) |
 | **Display** | `1600×2560` 120 Hz Video Mode panel (dual-plane SDE split in kernel) |
 | **Backlight** | `/sys/class/backlight/panel0-backlight/brightness` (hardware max `3932`) |
 | **Kernel** | Custom Linux `4.19.x` ([`Faxcon/dby-w09-4.0`](https://github.com/Faxcon/dby-w09-4.0)) |
@@ -30,8 +30,8 @@ Unlike standard Android devices, the Huawei MatePad 11 splits recovery into **4 
 | `recovery_vendor` | `sda21` | 24 MB | Vendor image | Stock touch daemon (`aptouch_daemon`), `qseecomd`, TEE libs |
 | `recovery_vbmeta` | `sda24` | 1 MB | AVB metadata | Must use an empty-RoT re-signed image (`scripts/make_recovery_vbmeta.py`) for `/data` decryption |
 
-> A standard `mka recoveryimage` output cannot be flashed directly to `recovery_ramdisk` (`sda20`). Repack the ramdisk as header `v0` with an empty kernel using [`scripts/repack_recovery_ramdisk.sh`](scripts/repack_recovery_ramdisk.sh).  
-> Measured `fox_16.0` `recovery/root` size (89 MB uncompressed): **`gzip -9` ≈ 27.8 MB**, **`lzma -9` ≈ 15.6 MB** (DBY-W09 kernel has `CONFIG_RD_GZIP=y` and `CONFIG_RD_LZMA=y`).
+> A standard `mka recoveryimage` output cannot be flashed directly to `recovery_ramdisk` (`sda20`). Repack the ramdisk as header `v0` with an empty kernel using [`scripts/build_ramdisk.sh`](scripts/build_ramdisk.sh) / [`scripts/repack_recovery_ramdisk.sh`](scripts/repack_recovery_ramdisk.sh).  
+> Measured `fox_16.0` `recovery_ramdisk` size (A-only): **`gzip -9` ≈ 27.8 MB**, **`lzma -9` ≈ 15.6 MB** (DBY-W09 kernel supports `CONFIG_RD_GZIP=y` and `CONFIG_RD_LZMA=y`).
 
 ## Target Build Environment (`fox_16.0`)
 
@@ -43,9 +43,21 @@ repo sync -c -j4 --no-clone-bundle --no-tags
 
 Apply the required source patches before building:
 
-- `system/core`: `patches/system_core/0001-init-checkmacperms-bypass.patch`, `0002-init-reboot-normalize-shell.patch`
-- `system/hwservicemanager`: `patches/system_hwservicemanager/0001-allow-all-in-recovery.patch`
-- `system/vold`: `patches/system_vold/0001-fscrypt-leave-rom-keys-and-storage-alone.patch`
+- `system/core`:
+  - `patches/system_core/0001-init-checkmacperms-bypass.patch`
+  - `patches/system_core/0002-init-reboot-normalize-shell.patch`
+- `system/hwservicemanager`:
+  - `patches/system_hwservicemanager/0001-allow-all-in-recovery.patch`
+- `frameworks/native`:
+  - `patches/frameworks_native/0001-servicemanager-allow-all-in-recovery.patch`
+- `system/security/keystore2`:
+  - `patches/system_security_keystore2/0001-allow-all-in-recovery.patch`
+- `system/vold`:
+  - `patches/system_vold/0001-fscrypt-leave-rom-keys-and-storage-alone.patch`
+  - `patches/system_vold/0002-fscrypt-reload-keys-wrapper.patch`
+- `bootable/recovery`:
+  - `patches/bootable_recovery/0001-fscrypt-reload-keys-after-data-mount.patch`
+  - `patches/bootable_recovery/0002-gui-battery-fix-retainaspect-scaling.patch`
 
 Build variables follow OrangeFox `R12.0` rules (do **not** set the obsolete `FOX_VERSION` variable):
 
@@ -62,40 +74,57 @@ export KBUILD_BUILD_USER=dby KBUILD_BUILD_HOST=lineage BUILD_USERNAME=dby BUILD_
 
 source build/envsetup.sh
 lunch twrp_dby_w09-bp2a-eng
-m -j8 recoveryimage lptools_static hwservicemanager
+m recoveryimage lptools_static hwservicemanager servicemanager.recovery keystore2 libion
 ```
 
-## Feature Status
+Then assemble the header `v0` `recovery_ramdisk` image (use `REPACK_OPTS=--lzma` for LZMA compression):
 
-Items marked *Pending* have **not** yet been verified on device with OrangeFox `fox_16.0`; *Inherited* refers to behavior previously verified on the TWRP 11 `v39` base.
+```bash
+bash device/huawei/dby_w09/scripts/build_ramdisk.sh \
+    /path/to/extracted/vendor \
+    /path/to/vndk30/libxml2.so \
+    /path/to/out/dby_fox16_recovery_ramdisk.img
+```
 
-| Feature | OrangeFox `fox_16.0` | TWRP 11 (`v39` base) |
-| :--- | :---: | :---: |
-| Source compile (`recovery`, `init`, `keystore2`, `libvold`, `lptools_static`, `hwservicemanager`, `sepolicy.recovery`) | Built (step `14802/14807` hit `root/vendor` symlink, fixed in `BoardConfig.mk`) | Working |
-| Fit within 32 MB `recovery_ramdisk` | Measured (`gzip -9`: 27.8 MB, `lzma -9`: 15.6 MB, pre-overlay) | Working |
-| Full-screen `1600×2560` GUI & backlight | Pending | Working (kernel dual-plane split) |
-| Touch input (`aptouch_daemon` + watchdog) | Pending | Working |
-| ADB (`recovery`) & USB watchdog | Pending | Working |
-| MTP + ADB (`18d1:4ee2`) & `adb sideload` | Pending | Working |
-| USB-OTG (`FAT32` / `exFAT`) & MicroSD (`/external_sd`) | Pending | Working (OTG verified; MicroSD configured) |
-| Dynamic `super` partitions (`erofs` / `ext4`) & FastbootD | Pending | Working |
-| `/data` decryption — LineageOS 19.1 (A12.1, no lock) | Pending | Working |
-| `/data` decryption — LineageOS 22.2 (A15) | Pending (`system/vold` natively supports missing `stretching`) | Not supported |
-| `/data` decryption — LineageOS 24.0 (A17) | Pending | Not tested |
-| `/data` decryption — PIN / Pattern / Password (`keystore2`) | Pending (`keystore2` + `km_compat` built in) | Not supported |
-| Full backup / restore & ROM ZIP install | Pending | OTA verified; `/data` restore untested |
+> **Note:** `scripts/build_ramdisk.sh` automatically stages the rebuilt `libion.so`, `libsysutils.so`, `lptools_static`, `keystore2`, and the recovery-patched `servicemanager.recovery` binary (preventing `m recovery` from overwriting it with the non-recovery `servicemanager`).
+
+## Feature Status (Hardware Verified)
+
+| Feature | OrangeFox `fox_16.0` (R12.0) |
+| :--- | :---: |
+| Fits within 32 MB `recovery_ramdisk` | Working (`gzip -9`: ~27.8 MB, `lzma -9`: ~15.6 MB) |
+| Full-screen `1600×2560` GUI, backlight & sleep/wake | Working |
+| Touch input (`aptouch_daemon` + watchdog) & swipe-to-unlock | Working |
+| Battery percentage & charging icon scaling (`1600×2560`) | Working (`OF_USE_LEGACY_BATTERY_SERVICES := 1` + `0002` patch) |
+| Theme / Dark mode persistence (`/sdcard/Fox/.theme/`) | Working |
+| A-only layout (no `Switch Slot` menu) | Working (`AB_OTA_UPDATER := false`) |
+| Root ADB (`recovery`) & USB watchdog | Working |
+| MTP + ADB (`18d1:4ee2`) | Working |
+| `adb sideload` (`Total xfer: 1.00x`, `update-binary`) | Working (verified with harmless test ZIP) |
+| FastbootD (`18d1:4ee0`, `is-userspace: yes`) | Working (`health-hal-2-1` started on `hwservicemanager.ready=true`) |
+| Dynamic `super` partitions (`system`, `vendor`, `odm` ext4; `hw_product`, `cust` erofs) | Working (`5/5` via `twrp mount` / `unmount`) |
+| MicroSD (`/external_sd`) & USB-OTG | Working |
+| `/data` decryption — LineageOS 22.2 (A15, unlocked `spblob v3`) | Working (ROM keys verified untouched) |
+| `/data` decryption — LineageOS 22.2 (A15, PIN / pattern locked) | Working |
+| Backup (`/boot`, `96 MB`, `96 MB/sec`, `.sha2` verified) | Working (`/data` restore not yet tested) |
+| Reboot (`Recovery`, `Fastboot`, `Bootloader`, `System`) & `Power Off` | Working |
+| LineageOS 24.0 (Android 17) compatibility | Pending (not yet tested; A17 kernel must include `737b6759f`) |
+
+## Key Technical Fixes for `fox_16.0` on DBY-W09
+
+1. **Base framework VINTF manifest (`ramdisk_overlay/system/etc/vintf/manifest.xml`):** Android 16 `libvintf` only loads `/system/etc/vintf/manifest/*.xml` fragments (such as `android.system.keystore2-service.xml`) when a base `/system/etc/vintf/manifest.xml` exists.
+2. **Userspace SELinux bypasses for recovery:** Huawei's recovery policy runs globally `Enforcing` while marking the `recovery` domain permissive, which causes userspace `selinux_check_access` calls to deny registration/access. Patched in `hwservicemanager`, `servicemanager.recovery` (`!defined(__ANDROID_RECOVERY__)`), and `keystore2`.
+3. **Keyring preservation across `/data` remount:** Calls `android::vold::restoreCachedKeys("/data")` from `TWPartition::Mount()` so DE keys stay loaded after `Setup_Data_Media()` unmounts and remounts `/data`.
+4. **FastbootD & `IHealth`:** Starts the already-present `health-hal-2-1` service once `hwservicemanager.ready=true`, unblocking `fastbootd`'s `get_health_service()` startup call and eliminating `charger` retry spam.
+5. **A-only dynamic partitions:** Explicitly sets `AB_OTA_UPDATER := false` in `BoardConfig.mk` (Android 16 defaults it to `true`), removing the bogus `Switch Slot` menu and fixing `Prepare_Super_Volume()` for `system`, `vendor`, `odm`, `hw_product`, and `cust`.
+6. **Tablet battery icon scaling:** Uses `scale_theme_min()` and `finalImage->GetWidth()/GetHeight()` in `gui/battery.cpp` so `retainaspect="1"` battery icons and dynamic fill bars align cleanly at `1600×2560`.
 
 ## Repository Structure
 
 - `AndroidProducts.mk`, `BoardConfig.mk`, `device.mk`, `twrp_dby_w09.mk`, `vendorsetup.sh` — OrangeFox `fox_16.0` (`R12.0`) device configuration
 - `recovery.fstab` / `twrp.fstab` — AOSP v2 and recovery partition tables
-- `ramdisk_overlay/` — init `.rc` overrides (`binderfs` service manager ordering), `dby_prepdecrypt.sh`, `dby_twrp_usb.sh`, `prop_additions.txt`
-- `patches/`
-  - `system_core/` — `CheckMacPerms` bypass & `reboot` (`shell`/`system`) normalization (updated for `fox_16.0`)
-  - `system_hwservicemanager/` — allow keymaster registration in recovery (`fox_16.0`)
-  - `system_vold/` — read-only ROM key / storage safety guards + `getUpgradedBlob()` null-optional guard (`fox_16.0`)
-  - `kernel/` — permissive SELinux patch for recovery kernel
-  - `bootable_recovery/` — legacy TWRP 11 reference patches (`0002`–`0005`; not applied on `fox_16.0`)
+- `ramdisk_overlay/` — init `.rc` overrides (`binderfs` ordering, `keystore2.rc`, `health-hal-2-1`), base framework VINTF `manifest.xml`, `dby_prepdecrypt.sh`, `dby_twrp_usb.sh`, `prop_additions.txt`
+- `patches/` — minimal source patches for `fox_16.0` (plus legacy TWRP 11 reference patches under `bootable_recovery/0002..0005` — note `0002-gui-battery-fix-retainaspect-scaling.patch` is for `fox_16.0`)
 - `scripts/` — kernel builder, header `v0` ramdisk repacker, ramdisk checker, proprietary crypto blob stager, `recovery_vbmeta` re-signer
 
 No proprietary dumps, stock images, prebuilt binaries, or personal keys are stored in this repository.
@@ -103,7 +132,6 @@ No proprietary dumps, stock images, prebuilt binaries, or personal keys are stor
 ## Safety Notes
 
 - `patches/system_vold/0001-fscrypt-leave-rom-keys-and-storage-alone.patch` ensures recovery never destroys/renames TEE-bound CE keys, never generates replacement device/user keys, never overwrites `mode`/`ref`/`per_boot_ref` or user storage labels, and fixes an unguarded `std::optional` dereference in `KeyStorage.cpp`.
-- `fox_16.0`'s `system/security/keystore2/src/km_compat/km_compat.cpp` already strips the 8-byte `pKMblob` prefix and calls keymaster `exportKey`.
 - Never flash the recovery kernel to `boot`.
 - Never lock/relock the bootloader (`oem relock` / `flashing lock`).
 - `recovery_vbmeta` re-signing (`scripts/make_recovery_vbmeta.py`) changes only the `recovery` mode Root-of-Trust to match Android's empty RoT; it does not affect normal Android boot, and stock `recovery_vbmeta.img` restores it.
@@ -116,4 +144,4 @@ No proprietary dumps, stock images, prebuilt binaries, or personal keys are stor
 
 ## License
 
-Device tree configuration and scripts are intended for open-source distribution under the **GPLv3** license (required for OrangeFox Recovery official submissions). This repository is currently **private** during initial porting and will be made public with complete matching source before any official release or application.
+Device tree configuration and scripts are intended for open-source distribution under the **GPLv3** license (required for OrangeFox Recovery official submissions). This repository is currently **private** during testing and will be made public with complete matching source before any official release or application.

@@ -1,5 +1,5 @@
 diff --git a/Decrypt.cpp b/Decrypt.cpp
-index 5f2200c..445cf56 100755
+index 5f2200c..1591ea0 100755
 --- a/Decrypt.cpp
 +++ b/Decrypt.cpp
 @@ -16,6 +16,7 @@
@@ -10,14 +10,12 @@ index 5f2200c..445cf56 100755
  #include <fscrypt/fscrypt.h>
  
  #include <map>
-@@ -187,6 +188,12 @@ extern "C" bool lookup_ref_tar(fscrypt_policy *fep, uint8_t* policy) {
+@@ -187,6 +188,10 @@ extern "C" bool lookup_ref_tar(fscrypt_policy *fep, uint8_t* policy) {
  	return true;
  }
  
 +extern "C" bool Reload_Keys() {
-+	bool ok = android::vold::restoreCachedKeys("/data");
-+	printf("DBY_DBG: Reload_Keys(/data)=%d\n", ok ? 1 : 0);
-+	return ok;
++	return android::vold::restoreCachedKeys("/data");
 +}
 +
  extern "C" bool Decrypt_DE() {
