@@ -14,7 +14,7 @@
 | **Architecture** | `arm64-v8a` / `armeabi-v7a` (A-only, `AB_OTA_UPDATER := false`) |
 | **Display** | `1600×2560` 120 Hz Video Mode panel (dual-plane SDE split in kernel) |
 | **Backlight** | `/sys/class/backlight/panel0-backlight/brightness` (hardware max `3932`) |
-| **Kernel** | Custom Linux `4.19.x` ([`Faxcon/dby-w09-4.0`](https://github.com/Faxcon/dby-w09-4.0)) |
+| **Kernel (live-tested)** | Custom Linux **`4.19.157-perf+`** (`v13`, permissive SELinux patch for recovery) — [`Faxcon/dby-w09-4.0`](https://github.com/Faxcon/dby-w09-4.0) (`4.19.325` not yet live-tested as recovery kernel) |
 | **Encryption** | FBE + hardware wrappedkey (`fileencryption=ice,wrappedkey`, `aes-256-cts`, `first_api_level=29` → fscrypt v1) |
 | **Dynamic Partitions** | `super` (`system`, `vendor`, `odm`, `hw_product`, `cust`) |
 | **Stock Base** | HarmonyOS 4.2 (Android 11 / SDK 30 base) |
@@ -121,11 +121,25 @@ bash device/huawei/dby_w09/scripts/build_ramdisk.sh \
 
 ## Optional Charge Limit (Recovery Only, Default OFF)
 
-A device-tree-only background script (`ramdisk_overlay/sbin/dby_charge_limit.sh`, no OrangeFox UI modifications) lets users cap battery charge inside recovery:
+A device-tree-only background daemon (`ramdisk_overlay/sbin/dby_charge_limit.sh`, no OrangeFox UI modifications) lets users cap battery charge while inside recovery. The config file is **not** created by default so charging is never restricted unless explicitly enabled.
 
-- Put a limit between `50` and `99` (e.g. `80` or `LIMIT=80`) in `/sdcard/Fox/charge_limit.conf` (or `/external_sd/Fox/charge_limit.conf`).
-- At `>= limit`, it writes `0` to `/sys/class/power_supply/battery/charging_enabled` (hardware-verified: switches to `Not charging`, `~0 mA`); at `<= limit - 5`, it resumes charging (`1`).
-- Remove the file or write `0` to disable; when absent or invalid, charging is always left enabled.
+- **Enable (example — 80% cap):** run in OrangeFox Terminal:
+  ```sh
+  echo 80 > /sdcard/Fox/charge_limit.conf
+  ```
+  (Also checks `/external_sd/Fox/charge_limit.conf`; accepts a plain integer `50`–`99` or `LIMIT=80`.)
+- **Disable:**
+  ```sh
+  echo 0 > /sdcard/Fox/charge_limit.conf   # or delete the file
+  ```
+- **Check live log:**
+  ```sh
+  cat /tmp/charge_limit.log
+  ```
+- **Behavior:** polls every `30s`. At `capacity >= limit`, writes `0` to `/sys/class/power_supply/battery/charging_enabled`; at `capacity <= limit - 5` (hysteresis), resumes charging (`1`). When the config file is absent, `0`, or outside `50`–`99`, charging remains enabled. Automatically skipped in FastbootD.
+- **Live test & kernel notes:**
+  - **Live-tested on hardware** with recovery kernel **`4.19.157-perf+`** (`v13`, permissive SELinux patch): setting `80` at `92%` switched `charging_enabled=1->0`, `status=Not charging`, `current_now=-4`.
+  - **Compatibility with `4.19.325` (LineageOS 22.2 / 24.0):** `POWER_SUPPLY_PROP_CHARGING_ENABLED` is present in `drivers/power/supply/qcom/qpnp-smb5.c` (`lines 1977, 2151, 2301, 2356`), so it is expected to work on `4.19.325` as well, though it has **not** yet been live-tested in recovery with `4.19.325`. *(If using a `4.19.325` kernel on `recovery` (`sda19`), ensure it includes the `sde_fence: set timestamp after signaling` fix.)*
 
 ## Repository Structure
 
