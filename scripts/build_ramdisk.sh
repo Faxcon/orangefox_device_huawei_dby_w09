@@ -26,7 +26,7 @@ cp -a "$PRODUCT/recovery/root" "$STAGE"
 rm -f "$STAGE/Image.gz" "$STAGE/adb_keys"   # unused kernel copy, personal adb key
 
 # Copy standalone/system outputs that are not always copied into recovery/root automatically.
-for f in lib64/libion.so lib64/libsysutils.so bin/lptools_static; do
+for f in lib64/libion.so lib64/libsysutils.so bin/lptools_static bin/keystore2; do
     if [ -f "$PRODUCT/system/$f" ]; then
         cp "$PRODUCT/system/$f" "$STAGE/system/$f"
     fi

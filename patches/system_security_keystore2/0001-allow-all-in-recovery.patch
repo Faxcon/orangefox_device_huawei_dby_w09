@@ -1,0 +1,17 @@
+diff --git a/keystore2/selinux/src/lib.rs b/keystore2/selinux/src/lib.rs
+index 1f1e692..fa9299d 100644
+--- a/keystore2/selinux/src/lib.rs
++++ b/keystore2/selinux/src/lib.rs
+@@ -255,6 +255,12 @@ pub fn getcon() -> Result<Context> {
+ ///  * Err(anyhow!(ioError::last_os_error())) if any other error occurred while performing
+ ///            the access check.
+ pub fn check_access(source: &CStr, target: &CStr, tclass: &str, perm: &str) -> Result<()> {
++    // DBY-W09 OrangeFox: Huawei recovery policy does not grant recovery access to keystore2_key.
++    // This fox_16.0 tree is recovery-only; bypass userspace SELinux checks in keystore2.
++    let _ = (source, target, tclass, perm);
++    if true {
++        return Ok(());
++    }
+     init_logger_once();
+ 
+     let c_tclass = CString::new(tclass).with_context(|| {
