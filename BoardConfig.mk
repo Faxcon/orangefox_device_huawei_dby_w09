@@ -24,6 +24,7 @@ TARGET_BOARD_SUFFIX := _64
 #   recovery_vendor (sda21, 24 MB)             -> stock
 #   recovery_vbmeta (sda24, 1 MB)              -> re-signed empty-RoT via scripts/make_recovery_vbmeta.py
 TARGET_NO_BOOTLOADER := true
+AB_OTA_UPDATER := false
 TARGET_NO_KERNEL_OVERRIDE := true
 BOARD_KERNEL_IMAGE_NAME := Image.gz
 BOARD_EXCLUDE_KERNEL_FROM_RECOVERY_IMAGE := true

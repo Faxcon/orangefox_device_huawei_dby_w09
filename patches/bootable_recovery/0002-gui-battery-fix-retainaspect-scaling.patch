@@ -1,0 +1,73 @@
+diff --git a/gui/battery.cpp b/gui/battery.cpp
+index 9fca830..acdd8ed 100644
+--- a/gui/battery.cpp
++++ b/gui/battery.cpp
+@@ -40,6 +40,7 @@
+ 
+ extern "C" {
+ #include "../twcommon.h"
++int scale_theme_min(int initial_value);
+ }
+ #include "minuitwrp/minui.h"
+ 
+@@ -66,10 +67,11 @@ GUIBattery::GUIBattery(xml_node<>* node)
+ 	if (child) {
+ 		mImg = LoadAttrImage(child, "img"); //default empty image
+ 		mLowImg = LoadAttrImage(child, "imgLow"); // empty image for <15%
+-		mDX = LoadAttrIntScaleX(child, "dx", 0); //dynamic part placement
+-		mDY = LoadAttrIntScaleY(child, "dy", 0);
+-		mDW = LoadAttrIntScaleX(child, "dw", 32);
+-		mDH = LoadAttrIntScaleY(child, "dh", 18);
++		// Images use retainaspect="1" (uniform min scale), so match fill rect to the same scale.
++		mDX = scale_theme_min(LoadAttrInt(child, "dx", 0)); //dynamic part placement
++		mDY = scale_theme_min(LoadAttrInt(child, "dy", 0));
++		mDW = scale_theme_min(LoadAttrInt(child, "dw", 32));
++		mDH = scale_theme_min(LoadAttrInt(child, "dh", 18));
+ 	} else {
+ 		child = FindNode(node, "states"); // Battery based on images
+ 		if (child) {
+@@ -89,8 +91,8 @@ GUIBattery::GUIBattery(xml_node<>* node)
+ 	child = FindNode(node, "charging"); // charging icon
+ 	if (child) {
+ 		mCharge = LoadAttrImage(child, "img");
+-		mCX = LoadAttrIntScaleX(child, "x", 0); //placement
+-		mCY = LoadAttrIntScaleY(child, "y", 0);
++		mCX = scale_theme_min(LoadAttrInt(child, "x", 0)); //placement
++		mCY = scale_theme_min(LoadAttrInt(child, "y", 0));
+ 		if (mCharge && mCharge->GetResource())
+ 		{
+ 			mCW = mCharge->GetWidth();
+@@ -145,8 +147,6 @@ int GUIBattery::Render(void)
+ 	int textW = twrpTruetype::gr_ttf_measureEx(mBatteryPercentStr.c_str(), fontResource);
+ 	
+ 	if (mBatteryIcon == 1) {
+-		int iconRealX = textW + mPadding + mRenderW;
+-
+ 		if (mStateMode) {
+ 				if (mBatteryPercent > 75) finalImage = mImg100;
+ 			else if (mBatteryPercent > 50) finalImage = mImg75 ;
+@@ -157,13 +157,21 @@ int GUIBattery::Render(void)
+ 			else 				           finalImage = mImg5  ;
+ 		} else {
+ 			finalImage = (mBatteryPercent > 15 || mBatteryCharge == 1) ? mImg : mLowImg;
+-			int height = mDH * mBatteryPercent / 100;
+-			gr_fill(mDX - iconRealX, mDY+mDH-height, mDW + 1, height + 1);
+ 		}
+ 
+ 		if (!finalImage || !finalImage->GetResource())
+ 			return -1;
+-		gr_blit(finalImage->GetResource(), 0, 0, mRenderW, mRenderH, mRenderX - iconRealX, mRenderY);
++
++		int imgW = finalImage->GetWidth();
++		int imgH = finalImage->GetHeight();
++		int iconRealX = textW + mPadding + imgW;
++
++		if (!mStateMode) {
++			int height = mDH * mBatteryPercent / 100;
++			gr_fill(mDX - iconRealX, mDY+mDH-height, mDW + 1, height + 1);
++		}
++
++		gr_blit(finalImage->GetResource(), 0, 0, imgW, imgH, mRenderX - iconRealX, mRenderY);
+ 
+ 
+ 		if (!mCharge || !mCharge->GetResource())
