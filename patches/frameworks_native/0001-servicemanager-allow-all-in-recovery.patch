@@ -1,0 +1,13 @@
+diff --git a/cmds/servicemanager/Access.cpp b/cmds/servicemanager/Access.cpp
+index 6e2abf6..7d1573e 100644
+--- a/cmds/servicemanager/Access.cpp
++++ b/cmds/servicemanager/Access.cpp
+@@ -141,7 +141,7 @@ bool Access::canList(const CallingContext& ctx) {
+ 
+ bool Access::actionAllowed(const CallingContext& sctx, const char* tctx, const char* perm,
+         const std::string& tname) {
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) && !defined(__ANDROID_RECOVERY__)
+     const char* tclass = "service_manager";
+ 
+     AuditCallbackData data = {
