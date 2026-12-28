@@ -58,6 +58,7 @@ Apply the required source patches before building:
 - `bootable/recovery`:
   - `patches/bootable_recovery/0001-fscrypt-reload-keys-after-data-mount.patch`
   - `patches/bootable_recovery/0002-gui-battery-fix-retainaspect-scaling.patch`
+  - `patches/bootable_recovery/0003-gui-slidervalue-fix-retainaspect-scaling.patch`
 
 Build variables follow OrangeFox `R12.0` rules (do **not** set the obsolete `FOX_VERSION` variable):
 
@@ -96,6 +97,7 @@ bash device/huawei/dby_w09/scripts/build_ramdisk.sh \
 | Full-screen `1600×2560` GUI, backlight & sleep/wake | Working |
 | Touch input (`aptouch_daemon` + watchdog) & swipe-to-unlock | Working |
 | Battery percentage & charging icon scaling (`1600×2560`) | Working (`OF_USE_LEGACY_BATTERY_SERVICES := 1` + `0002` patch) |
+| Slider thumb scaling (`1600×2560`, brightness / vibration) | Working (`0003` patch; visually verified) |
 | Theme / Dark mode persistence (`/sdcard/Fox/.theme/`) | Working |
 | A-only layout (no `Switch Slot` menu) | Working (`AB_OTA_UPDATER := false`) |
 | Root ADB (`recovery`) & USB watchdog | Working |
@@ -118,6 +120,7 @@ bash device/huawei/dby_w09/scripts/build_ramdisk.sh \
 4. **FastbootD & `IHealth`:** Starts the already-present `health-hal-2-1` service once `hwservicemanager.ready=true`, unblocking `fastbootd`'s `get_health_service()` startup call and eliminating `charger` retry spam.
 5. **A-only dynamic partitions:** Explicitly sets `AB_OTA_UPDATER := false` in `BoardConfig.mk` (Android 16 defaults it to `true`), removing the bogus `Switch Slot` menu and fixing `Prepare_Super_Volume()` for `system`, `vendor`, `odm`, `hw_product`, and `cust`.
 6. **Tablet battery icon scaling:** Uses `scale_theme_min()` and `finalImage->GetWidth()/GetHeight()` in `gui/battery.cpp` so `retainaspect="1"` battery icons and dynamic fill bars align cleanly at `1600×2560`.
+7. **Tablet slider thumb scaling:** Uses `scale_theme_min()`, `mHandleImage->GetWidth()/GetHeight()`, and `gr_get_width()/gr_get_height()` in `gui/slidervalue.cpp` so `retainaspect="1"` handle surfaces render without horizontal over-read or offset at `1600×2560`.
 
 ## Optional Charge Limit (Recovery Only, Default OFF)
 

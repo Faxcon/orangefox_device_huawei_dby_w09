@@ -1,0 +1,48 @@
+diff --git a/gui/slidervalue.cpp b/gui/slidervalue.cpp
+index b068b2e..99223b4 100755
+--- a/gui/slidervalue.cpp
++++ b/gui/slidervalue.cpp
+@@ -40,6 +40,7 @@
+ 
+ extern "C" {
+ #include "../twcommon.h"
++int scale_theme_min(int initial_value);
+ }
+ #include "minuitwrp/minui.h"
+ #include "minuitwrp/truetype.hpp"
+@@ -172,8 +173,9 @@ GUISliderValue::GUISliderValue(xml_node<>* node) : GUIObject(node)
+ 	{
+ 		mLineH = LoadAttrIntScaleY(child, "lineh", mLineH);
+ 		mLinePadding = LoadAttrIntScaleX(child, "linepadding", mLinePadding);
+-		mSliderW = LoadAttrIntScaleX(child, "sliderw", mSliderW);
+-		mSliderH = LoadAttrIntScaleY(child, "sliderh", mSliderH);
++		// Handle images use retainaspect="1" (uniform min scale), so avoid stretching sliderw/h on X.
++		mSliderW = scale_theme_min(LoadAttrInt(child, "sliderw", mSliderW));
++		mSliderH = scale_theme_min(LoadAttrInt(child, "sliderh", mSliderH));
+ 	}
+ 
+ 	if (mFont && mFont->GetResource())
+@@ -263,6 +265,12 @@ int GUISliderValue::SetRenderPos(int x, int y, int w, int h)
+ 	else
+ 		mLineW = mRenderW - (mLinePadding * 2);
+ 
++	if (mHandleImage && mHandleImage->GetResource())
++	{
++		mSliderW = mHandleImage->GetWidth();
++		mSliderH = mHandleImage->GetHeight();
++	}
++
+ 	mLineY = y + (mSliderH/2 - mLineH/2);
+ 	mLineX = mRenderX + (mRenderW/2 - mLineW/2);
+ 
+@@ -318,7 +326,9 @@ int GUISliderValue::Render(void)
+ 		gr_surface s = mHandleImage->GetResource();
+ 		if (mDragging && mHandleHoverImage && mHandleHoverImage->GetResource())
+ 			s = mHandleHoverImage->GetResource();
+-		gr_blit(s, 0, 0, mSliderW, mSliderH, sliderX, mLineY + (mLineH/2 - mSliderH/2));
++		int sw = gr_get_width(s);
++		int sh = gr_get_height(s);
++		gr_blit(s, 0, 0, sw, sh, sliderX + (mSliderW - sw) / 2, mLineY + (mLineH/2 - sh/2));
+ 	}
+ 	else
+ 	{
