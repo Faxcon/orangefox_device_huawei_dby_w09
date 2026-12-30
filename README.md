@@ -49,7 +49,7 @@ The kernel is **not** built by the `fox_16.0` tree.
 
 - Linux x86_64 host with the usual Android build dependencies, `repo`, `python3`, `lzma` and `openssl`.
 - About 100 GB of free disk space (about 81 GB of source, 15 GB of `out/`), plus a few GB for the kernel.
-- For the kernel: `clang`, `aarch64-linux-gnu` binutils (GNU `ld`), `flex`, `bison`, `bc`.
+- For the kernel: `flex`, `bison`, `bc`, and a toolchain. For 4.19.325 use the Android one (see step 5); for 4.19.157 the host `clang` and `aarch64-linux-gnu` binutils are enough.
 - **No tablet is needed to build.** All stock files come from public repositories (step 2b); none of them are in this one.
 
 ### 1. Sync the OrangeFox `fox_16.0` source
@@ -120,8 +120,8 @@ export OUT_DIR=out
 export SOONG_INCREMENTAL_ANALYSIS=false SOONG_NINJA=ninja GOGC=40
 export FOX_BUILD_DEVICE=dby_w09
 export OF_MAINTAINER=Faxcon
-export FOX_BUILD_TYPE=Alpha          # case-sensitive: Alpha, Beta, Stable
-# export FOX_MAINTAINER_PATCH_VERSION=1   # optional number
+export FOX_BUILD_TYPE=Beta           # case-sensitive: Alpha, Beta, Stable
+export FOX_MAINTAINER_PATCH_VERSION=1   # release number: shown as R12.0_1
 # keeps your user and host name out of the images
 export KBUILD_BUILD_USER=dby KBUILD_BUILD_HOST=lineage BUILD_USERNAME=dby BUILD_HOSTNAME=lineage
 
@@ -151,26 +151,23 @@ The script clones a kernel branch into its own directory, makes SELinux permissi
 
 ```bash
 export PATH="$PWD/out/host/linux-x86/bin:$PATH"          # mkbootimg
-bash device/huawei/dby_w09/scripts/build_recovery_kernel.sh "$STOCK" dby_recovery_kernel.img
+P=~/lineage-19.1/prebuilts                               # any tree that has the two directories below
+CLANG_DIR=$P/clang/host/linux-x86/clang-r416183b1 GCC_DIR=$P/gcc/linux-x86 KERNEL_BRANCH=master \
+    bash device/huawei/dby_w09/scripts/build_recovery_kernel.sh "$STOCK" dby_recovery_kernel.img
 ```
 
 `KERNEL_BRANCH` selects the branch, `KERNEL_DIR` the clone (default `~/dby-w09-twrp-kernel`), `KERNEL_URL` the repository, `JOBS` the parallel jobs.
+
+`CLANG_DIR` and `GCC_DIR` select the Android toolchain: AOSP clang `r416183b1` (12.0.7) and the GCC 4.9 binutils of `prebuilts/gcc/linux-x86` (`aarch64` and `arm`), both part of a LineageOS 19.1 source tree. Without them the script uses the host `clang` and GNU `ld`.
 
 #### Which kernel branch?
 
 | Branch of `Faxcon/dby-w09-4.0` | What it is | As a recovery kernel |
 | :--- | :--- | :--- |
-| `lineage-19.1-4.19.157` | LineageOS 19.1 kernel, **script default** | **Tested**, built with this script (commit `482dfa414`, clang 21.1.8, binutils 2.46). **Use this one if unsure.** |
-| `lineage-24.0-4.19.325` | LineageOS 24.0 (Android 17) kernel | Permissive patch applies; build and boot not tested with this script |
+| `master` | 4.19.325, LineageOS 24.0 (Android 17) kernel | Built with the command above; boot test of this exact build pending |
+| `lineage-19.1-4.19.157` | LineageOS 19.1 kernel, **script default** | Tested, built with the host toolchain (commit `482dfa414`, clang 21.1.8, binutils 2.46) |
 
-To try another branch, give it its own directory:
-
-```bash
-KERNEL_BRANCH=lineage-24.0-4.19.325 KERNEL_DIR=~/dby-w09-recovery-325 \
-    bash device/huawei/dby_w09/scripts/build_recovery_kernel.sh "$STOCK" dby_recovery_kernel_325.img
-```
-
-Kernels based on `lineage-24.0` must contain commit `737b6759f` (`sde_fence: set timestamp after signaling`), otherwise they crash at the first screen draw. The current `lineage-24.0-4.19.325` branch head already does.
+Give each branch its own directory (`KERNEL_DIR`). Kernels based on `lineage-24.0` must contain commit `737b6759f` (`sde_fence: set timestamp after signaling`), otherwise they crash at the first screen draw; `master` does.
 
 **Never flash a permissive recovery kernel to `boot`.** Android would run without SELinux protection.
 
