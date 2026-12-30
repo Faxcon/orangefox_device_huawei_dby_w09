@@ -7,7 +7,9 @@
 
 """Take all stock files an OrangeFox build needs out of Huawei's full OTA package, without a tablet.
 
-Writes to <output dir>: recovery.img, recovery_vbmeta.img and vendor/ (the stock vendor partition).
+Writes to <output dir>: recovery.img, recovery_vbmeta.img, recovery_dtb.img (the device trees of
+recovery.img) and vendor/ (the stock vendor partition). recovery_dtb.img and recovery_vbmeta.img are
+the two files that prebuilt/ of the vendor tree has for recovery builds.
 The package is update_full_base.zip of HarmonyOS 4.2.0.208 (C00E100), no other version is accepted.
 Needs lpunpack (LPUNPACK or PATH), fsck.erofs (erofs-utils) and about 14 GB of free space.
 
@@ -110,6 +112,20 @@ def unpack(ota, target, super_image):
         out.truncate(supers.pop())
 
 
+def write_dtb(target):
+    """The dtb part of the stock recovery image (header version 2)."""
+    with open(os.path.join(target, "recovery.img"), "rb") as f:
+        data = f.read()
+    kernel, _, ramdisk, _, second, _, _, page = struct.unpack_from("<8I", data, 8)
+    dtbo, = struct.unpack_from("<I", data, 1632)
+    dtb, = struct.unpack_from("<I", data, 1648)
+    pos = page
+    for size in (kernel, ramdisk, second, dtbo):
+        pos += (size + page - 1) // page * page
+    with open(os.path.join(target, "recovery_dtb.img"), "wb") as f:
+        f.write(data[pos:pos + dtb])
+
+
 def main():
     if len(sys.argv) != 3:
         sys.exit(__doc__.strip())
@@ -135,6 +151,7 @@ def main():
     try:
         print("[2/3] Unpacking the recovery images and super", flush=True)
         unpack(ota, target, super_image)
+        write_dtb(target)
         print("[3/3] Unpacking vendor", flush=True)
         subprocess.run([lpunpack, "-p", "vendor", super_image, target], check=True)
         subprocess.run(["fsck.erofs", f"--extract={vendor}", vendor_image], check=True, stdout=subprocess.DEVNULL)
