@@ -161,8 +161,6 @@ bash device/huawei/dby_w09/scripts/build_recovery_kernel.sh "$STOCK" dby_recover
 | Branch of `Faxcon/dby-w09-4.0` | What it is | As a recovery kernel |
 | :--- | :--- | :--- |
 | `lineage-19.1-4.19.157` | LineageOS 19.1 kernel, **script default** | **Tested**, built with this script (commit `482dfa414`, clang 21.1.8, binutils 2.46). **Use this one if unsure.** |
-| `lineage-19.1-4.19.325` | LineageOS 19.1 kernel on 4.19.325 | Permissive patch applies; build and boot not tested with this script |
-| `lineage-22.2-4.19.325` | LineageOS 22.2 (Android 15) kernel | Permissive patch applies; build and boot not tested with this script |
 | `lineage-24.0-4.19.325` | LineageOS 24.0 (Android 17) kernel | Permissive patch applies; build and boot not tested with this script |
 
 To try another branch, give it its own directory:
