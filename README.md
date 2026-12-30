@@ -33,7 +33,29 @@ Unlike standard Android devices, the Huawei MatePad 11 splits recovery into **4 
 > A standard `mka recoveryimage` output cannot be flashed directly to `recovery_ramdisk` (`sda20`). Repack the ramdisk as header `v0` with an empty kernel using [`scripts/build_ramdisk.sh`](scripts/build_ramdisk.sh) / [`scripts/repack_recovery_ramdisk.sh`](scripts/repack_recovery_ramdisk.sh).  
 > Measured `fox_16.0` `recovery_ramdisk` size (A-only): **`gzip -9` ≈ 27.8 MB**, **`lzma -9` ≈ 16.2 MB** (DBY-W09 kernel supports `CONFIG_RD_GZIP=y` and `CONFIG_RD_LZMA=y`).
 
-## Target Build Environment (`fox_16.0`)
+## Build Instructions
+
+A working OrangeFox on this tablet is made of up to three images, built separately:
+
+| Image | Partition | Built from | Section |
+| :--- | :--- | :--- | :---: |
+| Recovery ramdisk (OrangeFox itself) | `recovery_ramdisk` | `fox_16.0` + this tree | 1–4 |
+| Recovery kernel | `recovery` | [`Faxcon/dby-w09-4.0`](https://github.com/Faxcon/dby-w09-4.0) | 5 |
+| Re-signed AVB metadata | `recovery_vbmeta` | your stock `recovery_vbmeta.img` | 6 |
+
+The kernel is **not** built by the `fox_16.0` tree.
+
+### 0. Prerequisites
+
+- Linux x86_64 host with the usual Android build dependencies, `repo`, `python3`, `lzma` and `openssl`.
+- About 100 GB of free disk space (about 81 GB of source, 15 GB of `out/`), plus a few GB for the kernel.
+- For the kernel: `clang`, `aarch64-linux-gnu` binutils (GNU `ld`), `flex`, `bison`, `bc`.
+- Files from **your own** tablet or ROM. None of them are in this repository:
+  - stock `recovery.img` and `recovery_vbmeta.img`
+  - the extracted stock `vendor` partition (keymaster and gatekeeper)
+  - `libxml2.so` of the VNDK 30, for example from a running LineageOS 19.1: `adb pull /apex/com.android.vndk.v30/lib64/libxml2.so`
+
+### 1. Sync the OrangeFox `fox_16.0` source
 
 ```bash
 mkdir -p ~/fox_16.0 && cd ~/fox_16.0
@@ -41,53 +63,110 @@ repo init --depth=1 -u https://gitlab.com/OrangeFox/Manifest.git -b fox_16.0
 repo sync -c -j4 --no-clone-bundle --no-tags
 ```
 
-Apply the required source patches before building:
+All following commands run in `~/fox_16.0`.
 
-- `system/core`:
-  - `patches/system_core/0001-init-checkmacperms-bypass.patch`
-  - `patches/system_core/0002-init-reboot-normalize-shell.patch`
-- `system/hwservicemanager`:
-  - `patches/system_hwservicemanager/0001-allow-all-in-recovery.patch`
-- `frameworks/native`:
-  - `patches/frameworks_native/0001-servicemanager-allow-all-in-recovery.patch`
-- `system/security/keystore2`:
-  - `patches/system_security_keystore2/0001-allow-all-in-recovery.patch`
-- `system/vold`:
-  - `patches/system_vold/0001-fscrypt-leave-rom-keys-and-storage-alone.patch`
-  - `patches/system_vold/0002-fscrypt-reload-keys-wrapper.patch`
-- `bootable/recovery`:
-  - `patches/bootable_recovery/0001-fscrypt-reload-keys-after-data-mount.patch`
-  - `patches/bootable_recovery/0002-gui-battery-fix-retainaspect-scaling.patch`
-  - `patches/bootable_recovery/0003-gui-slidervalue-fix-retainaspect-scaling.patch`
+### 2. Clone this device tree and apply the source patches
 
-Build variables follow OrangeFox `R12.0` rules (do **not** set the obsolete `FOX_VERSION` variable):
+```bash
+git clone -b fox_16.0 https://github.com/Faxcon/orangefox_device_huawei_dby_w09.git device/huawei/dby_w09
+P="$PWD/device/huawei/dby_w09/patches"
+
+git -C system/core             apply "$P"/system_core/*.patch
+git -C system/hwservicemanager apply "$P"/system_hwservicemanager/*.patch
+git -C system/vold             apply "$P"/system_vold/*.patch
+git -C system/security         apply "$P"/system_security_keystore2/*.patch
+git -C frameworks/native       apply "$P"/frameworks_native/*.patch
+git -C bootable/recovery       apply \
+    "$P"/bootable_recovery/0001-fscrypt-reload-keys-after-data-mount.patch \
+    "$P"/bootable_recovery/0002-gui-battery-fix-retainaspect-scaling.patch \
+    "$P"/bootable_recovery/0003-gui-slidervalue-fix-retainaspect-scaling.patch
+```
+
+Do not apply `bootable_recovery/*.patch` as a whole: the other files in that directory are TWRP 11 patches kept for reference. `patches/kernel/` is used in step 5.
+
+### 3. Build OrangeFox
+
+OrangeFox `R12.0` no longer uses `FOX_VERSION`; do not set it.
 
 ```bash
 export OUT_DIR=out
-export SOONG_INCREMENTAL_ANALYSIS=false
-export SOONG_NINJA=ninja
-export GOGC=40
+export SOONG_INCREMENTAL_ANALYSIS=false SOONG_NINJA=ninja GOGC=40
 export FOX_BUILD_DEVICE=dby_w09
 export OF_MAINTAINER=Faxcon
-export FOX_BUILD_TYPE=Alpha          # valid case-sensitive values: Alpha, Beta, Stable
-# export FOX_MAINTAINER_PATCH_VERSION=1   # optional numeric patch version
+export FOX_BUILD_TYPE=Alpha          # case-sensitive: Alpha, Beta, Stable
+# export FOX_MAINTAINER_PATCH_VERSION=1   # optional number
+# keeps your user and host name out of the images
 export KBUILD_BUILD_USER=dby KBUILD_BUILD_HOST=lineage BUILD_USERNAME=dby BUILD_HOSTNAME=lineage
 
 source build/envsetup.sh
 lunch twrp_dby_w09-bp2a-eng
-m recoveryimage lptools_static hwservicemanager servicemanager.recovery keystore2 libion
+m recoveryimage
+m lptools_static hwservicemanager servicemanager.recovery keystore2 libion
 ```
 
-Then assemble the header `v0` `recovery_ramdisk` image (use `REPACK_OPTS=--lzma` for LZMA compression):
+> **An error at the end of `m recoveryimage` is expected:** `mkbootimg --header_version 2` fails on `out/target/product/dby_w09/recovery.img` because there is no DTB. That combined image is never flashed; the recovery root filesystem is already complete at this point. Any earlier error is a real one.
+
+### 4. Pack the `recovery_ramdisk` image
 
 ```bash
 bash device/huawei/dby_w09/scripts/build_ramdisk.sh \
-    /path/to/extracted/vendor \
-    /path/to/vndk30/libxml2.so \
-    /path/to/out/dby_fox16_recovery_ramdisk.img
+    /path/to/stock/vendor \
+    /path/to/libxml2.so \
+    dby_fox_ramdisk.img
 ```
 
-> **Note:** `scripts/build_ramdisk.sh` automatically stages the rebuilt `libion.so`, `libsysutils.so`, `lptools_static`, `keystore2`, and the recovery-patched `servicemanager.recovery` binary (preventing `m recovery` from overwriting it with the non-recovery `servicemanager`).
+The script adds the overlay, properties and your stock crypto files to the finished build, packs a header `v0` image with an empty kernel and checks it (size, file modes, missing programs). Prefix the command with `REPACK_OPTS=--lzma` for a smaller LZMA image (about 16 MB instead of 28 MB).
+
+### 5. Recovery kernel (`recovery` partition)
+
+The script clones a kernel branch into its own directory, makes SELinux permissive **in that copy only** (`patches/kernel/0001-selinux-permissive-for-recovery.patch`), builds it with `vendor/dby_w09_defconfig` and packs it with the ramdisk, `recovery_dtbo` and device tree of your stock `recovery.img`.
+
+```bash
+export PATH="$PWD/out/host/linux-x86/bin:$PATH"          # mkbootimg
+bash device/huawei/dby_w09/scripts/build_recovery_kernel.sh /path/to/stock/recovery.img dby_recovery_kernel.img
+```
+
+`KERNEL_BRANCH` selects the branch, `KERNEL_DIR` the clone (default `~/dby-w09-twrp-kernel`), `KERNEL_URL` the repository, `JOBS` the parallel jobs.
+
+#### Which kernel branch?
+
+| Branch of `Faxcon/dby-w09-4.0` | What it is | As a recovery kernel |
+| :--- | :--- | :--- |
+| `lineage-19.1-4.19.157` | LineageOS 19.1 kernel, **script default** | **Tested**, built with this script (commit `482dfa414`, clang 21.1.8, binutils 2.46). **Use this one if unsure.** |
+| `lineage-19.1-4.19.325` | LineageOS 19.1 kernel on 4.19.325 | Permissive patch applies; build and boot not tested with this script |
+| `lineage-22.2-4.19.325` | LineageOS 22.2 (Android 15) kernel | Permissive patch applies; build and boot not tested with this script |
+| `lineage-24.0-4.19.325` | LineageOS 24.0 (Android 17) kernel | Permissive patch applies; build and boot not tested with this script |
+
+To try another branch, give it its own directory:
+
+```bash
+KERNEL_BRANCH=lineage-24.0-4.19.325 KERNEL_DIR=~/dby-w09-recovery-325 \
+    bash device/huawei/dby_w09/scripts/build_recovery_kernel.sh /path/to/stock/recovery.img dby_recovery_kernel_325.img
+```
+
+Kernels based on `lineage-24.0` must contain commit `737b6759f` (`sde_fence: set timestamp after signaling`), otherwise they crash at the first screen draw. The current `lineage-24.0-4.19.325` branch head already does.
+
+**Never flash a permissive recovery kernel to `boot`.** Android would run without SELinux protection.
+
+### 6. Re-sign `recovery_vbmeta`
+
+Without this step `/data` cannot be decrypted.
+
+```bash
+python3 device/huawei/dby_w09/scripts/make_recovery_vbmeta.py /path/to/stock/recovery_vbmeta.img dby_recovery_vbmeta.img
+```
+
+### 7. Flash
+
+Needs an unlocked bootloader. Keep your stock `recovery`, `recovery_ramdisk` and `recovery_vbmeta` images to go back.
+
+```bash
+fastboot flash recovery dby_recovery_kernel.img
+fastboot flash recovery_ramdisk dby_fox_ramdisk.img
+fastboot flash recovery_vbmeta dby_recovery_vbmeta.img
+```
+
+After a change to OrangeFox only, flashing `recovery_ramdisk` is enough.
 
 ## Feature Status (Hardware Verified)
 
@@ -110,7 +189,7 @@ bash device/huawei/dby_w09/scripts/build_ramdisk.sh \
 | `/data` decryption — LineageOS 22.2 (A15, PIN / pattern locked) | Working |
 | Backup (`/boot`, `96 MB`, `96 MB/sec`, `.sha2` verified) | Working (`/data` restore not yet tested) |
 | Reboot (`Recovery`, `Fastboot`, `Bootloader`, `System`) & `Power Off` | Working |
-| `/data` decryption — LineageOS 24.0 (Android 17) | Working (tested with a `4.19.325` recovery kernel and a locally modified ramdisk that adds a Linux boot selector, not part of this repository; the kernel must include `737b6759f`) |
+| `/data` decryption — LineageOS 24.0 (Android 17) | Working (tested with a `4.19.325` recovery kernel and a locally modified ramdisk, neither built exactly as described here; the kernel must include `737b6759f`) |
 
 ## Key Technical Fixes for `fox_16.0` on DBY-W09
 
@@ -142,7 +221,7 @@ A device-tree-only background daemon (`ramdisk_overlay/sbin/dby_charge_limit.sh`
 - **Behavior:** polls every `30s`. At `capacity >= limit`, writes `0` to `/sys/class/power_supply/battery/charging_enabled`; at `capacity <= limit - 5` (hysteresis), resumes charging (`1`). When the config file is absent, `0`, or outside `50`–`99`, charging remains enabled. Automatically skipped in FastbootD.
 - **Live test & kernel notes:**
   - **Live-tested on hardware** with recovery kernel **`4.19.157-perf+`** (`v13`, permissive SELinux patch): setting `80` at `92%` switched `charging_enabled=1->0`, `status=Not charging`, `current_now=-4`.
-  - **Also works with `4.19.325`.** *(If using a `4.19.325` kernel on `recovery` (`sda19`), ensure it includes the `sde_fence: set timestamp after signaling` fix.)*
+  - **Also works with `4.19.325`.** *(For `lineage-24.0` based kernels see the `sde_fence` note in the build instructions.)*
 
 ## Repository Structure
 
@@ -169,4 +248,4 @@ No proprietary dumps, stock images, prebuilt binaries, or personal keys are stor
 
 ## License
 
-Device tree configuration and scripts are intended for open-source distribution under the **GPLv3** license (required for OrangeFox Recovery official submissions). This repository is currently **private** during testing and will be made public with complete matching source before any official release or application.
+Device tree configuration and scripts are intended for open-source distribution under the **GPLv3** license (required for OrangeFox Recovery official submissions).
