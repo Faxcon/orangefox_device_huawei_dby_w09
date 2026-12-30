@@ -164,7 +164,7 @@ CLANG_DIR=$P/clang/host/linux-x86/clang-r416183b1 GCC_DIR=$P/gcc/linux-x86 KERNE
 
 | Branch of `Faxcon/dby-w09-4.0` | What it is | As a recovery kernel |
 | :--- | :--- | :--- |
-| `master` | 4.19.325, LineageOS 24.0 (Android 17) kernel | Built with the command above; boot test of this exact build pending |
+| `master` | 4.19.325, LineageOS 24.0 (Android 17) kernel | **Tested** (commit `c3f318772`, `R12.0_1`): boots, screen and touch work, Android 17 `/data` decrypts. **Use this one if unsure.** |
 | `lineage-19.1-4.19.157` | LineageOS 19.1 kernel, **script default** | Tested, built with the host toolchain (commit `482dfa414`, clang 21.1.8, binutils 2.46) |
 
 Give each branch its own directory (`KERNEL_DIR`). Kernels based on `lineage-24.0` must contain commit `737b6759f` (`sde_fence: set timestamp after signaling`), otherwise they crash at the first screen draw; `master` does.
