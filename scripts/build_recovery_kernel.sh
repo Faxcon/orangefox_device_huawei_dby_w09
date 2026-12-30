@@ -2,7 +2,8 @@
 # Build the TWRP recovery kernel: the LineageOS 19.1 kernel branch plus one patch that makes SELinux
 # permissive. The patch goes only into the copy this script works on, never into a ROM kernel.
 #
-# usage: build_recovery_kernel.sh <stock recovery.img> <output recovery.img>
+# usage: build_recovery_kernel.sh <stock parts> <output recovery.img>
+# <stock parts>: the stock recovery.img, or prebuilt/ of the vendor tree
 #
 # KERNEL_DIR     where the kernel is cloned to       (default: ~/dby-w09-twrp-kernel)
 # KERNEL_URL     repository or local clone           (default: github.com/Faxcon/dby-w09-4.0)
@@ -13,7 +14,7 @@
 set -euo pipefail
 
 if [ $# -ne 2 ]; then
-    sed -n '2,13s/^# \{0,1\}//p' "$0"
+    sed -n '2,14s/^# \{0,1\}//p' "$0"
     exit 1
 fi
 STOCK="$(realpath "$1")"

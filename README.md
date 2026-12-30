@@ -41,7 +41,7 @@ A working OrangeFox on this tablet is made of up to three images, built separate
 | :--- | :--- | :--- | :---: |
 | Recovery ramdisk (OrangeFox itself) | `recovery_ramdisk` | `fox_16.0` + this tree | 1–4 |
 | Recovery kernel | `recovery` | [`Faxcon/dby-w09-4.0`](https://github.com/Faxcon/dby-w09-4.0) | 5 |
-| Re-signed AVB metadata | `recovery_vbmeta` | your stock `recovery_vbmeta.img` | 6 |
+| Re-signed AVB metadata | `recovery_vbmeta` | the stock `recovery_vbmeta.img` | 6 |
 
 The kernel is **not** built by the `fox_16.0` tree.
 
@@ -50,10 +50,7 @@ The kernel is **not** built by the `fox_16.0` tree.
 - Linux x86_64 host with the usual Android build dependencies, `repo`, `python3`, `lzma` and `openssl`.
 - About 100 GB of free disk space (about 81 GB of source, 15 GB of `out/`), plus a few GB for the kernel.
 - For the kernel: `clang`, `aarch64-linux-gnu` binutils (GNU `ld`), `flex`, `bison`, `bc`.
-- Files from **your own** tablet or ROM. None of them are in this repository:
-  - stock `recovery.img` and `recovery_vbmeta.img`
-  - the extracted stock `vendor` partition (keymaster and gatekeeper)
-  - `libxml2.so` of the VNDK 30, for example from a running LineageOS 19.1: `adb pull /apex/com.android.vndk.v30/lib64/libxml2.so`
+- **No tablet is needed to build.** All stock files come from public repositories (step 2b); none of them are in this one.
 
 ### 1. Sync the OrangeFox `fox_16.0` source
 
@@ -84,6 +81,36 @@ git -C bootable/recovery       apply \
 
 Do not apply `bootable_recovery/*.patch` as a whole: the other files in that directory are TWRP 11 patches kept for reference. `patches/kernel/` is used in step 5.
 
+### 2b. Get the stock files
+
+Nothing has to be taken from a tablet. There are two independent sources; pick one and set `VENDOR` and `STOCK` for the following steps. All stock files are from HarmonyOS 4.2.0.208 (C00E100).
+
+The third file, the VNDK 30 `libxml2.so`, is already in the `fox_16.0` tree (`prebuilts/vndk/v30`).
+
+**Option A: from the vendor tree** (small and quick)
+
+```bash
+git clone --depth=1 -b lineage-24.0 https://gitlab.com/Faxcon/proprietary_vendor_huawei_dby_w09.git ~/dby-stock/vendor-tree
+VENDOR=~/dby-stock/vendor-tree/proprietary/vendor
+STOCK=~/dby-stock/vendor-tree/prebuilt
+```
+
+**Option B: from Huawei's full OTA package** (4.8 GB download, about 14 GB of free space)
+
+Run this **after step 3**, which builds `lpunpack`. It also needs `fsck.erofs` of erofs-utils (tested with 1.9).
+
+```bash
+mkdir -p ~/dby-stock
+curl --fail --location --continue-at - -o ~/dby-stock/update_full_base.zip \
+    https://update.dbankcdn.com/download/data/pub_13/HWHOTA_hota_900_9/77/v3/v9yZI3GeRSCCVYPPG7T_5A/full/update_full_base.zip
+LPUNPACK="$PWD/out/host/linux-x86/bin/lpunpack" \
+    python3 device/huawei/dby_w09/scripts/extract_from_ota.py ~/dby-stock/update_full_base.zip ~/dby-stock/ota
+VENDOR=~/dby-stock/ota/vendor
+STOCK=~/dby-stock/ota/recovery.img
+```
+
+The script checks the SHA-256 of the package (`65c6039f24f9ba9c040e1ba9cf050e1720bf37f9ab293de7b16e7d004bc02213`), so a copy of the file from anywhere else is just as good. In step 6 use `~/dby-stock/ota/recovery_vbmeta.img`.
+
 ### 3. Build OrangeFox
 
 OrangeFox `R12.0` no longer uses `FOX_VERSION`; do not set it.
@@ -102,6 +129,7 @@ source build/envsetup.sh
 lunch twrp_dby_w09-bp2a-eng
 m recoveryimage
 m lptools_static hwservicemanager servicemanager.recovery keystore2 libion
+m lpunpack                           # only for option B of step 2b
 ```
 
 > **An error at the end of `m recoveryimage` is expected:** `mkbootimg --header_version 2` fails on `out/target/product/dby_w09/recovery.img` because there is no DTB. That combined image is never flashed; the recovery root filesystem is already complete at this point. Any earlier error is a real one.
@@ -110,20 +138,20 @@ m lptools_static hwservicemanager servicemanager.recovery keystore2 libion
 
 ```bash
 bash device/huawei/dby_w09/scripts/build_ramdisk.sh \
-    /path/to/stock/vendor \
-    /path/to/libxml2.so \
+    "$VENDOR" \
+    prebuilts/vndk/v30/arm64/arch-arm64-armv8-a/shared/vndk-core/libxml2.so \
     dby_fox_ramdisk.img
 ```
 
-The script adds the overlay, properties and your stock crypto files to the finished build, packs a header `v0` image with an empty kernel and checks it (size, file modes, missing programs). Prefix the command with `REPACK_OPTS=--lzma` for a smaller LZMA image (about 16 MB instead of 28 MB).
+The script adds the overlay, properties and the stock crypto files to the finished build, packs a header `v0` image with an empty kernel and checks it (size, file modes, missing programs). Prefix the command with `REPACK_OPTS=--lzma` for a smaller LZMA image (about 16 MB instead of 28 MB).
 
 ### 5. Recovery kernel (`recovery` partition)
 
-The script clones a kernel branch into its own directory, makes SELinux permissive **in that copy only** (`patches/kernel/0001-selinux-permissive-for-recovery.patch`), builds it with `vendor/dby_w09_defconfig` and packs it with the ramdisk, `recovery_dtbo` and device tree of your stock `recovery.img`.
+The script clones a kernel branch into its own directory, makes SELinux permissive **in that copy only** (`patches/kernel/0001-selinux-permissive-for-recovery.patch`), builds it with `vendor/dby_w09_defconfig` and packs it with the ramdisk, `recovery_dtbo` and device tree of the stock recovery.
 
 ```bash
 export PATH="$PWD/out/host/linux-x86/bin:$PATH"          # mkbootimg
-bash device/huawei/dby_w09/scripts/build_recovery_kernel.sh /path/to/stock/recovery.img dby_recovery_kernel.img
+bash device/huawei/dby_w09/scripts/build_recovery_kernel.sh "$STOCK" dby_recovery_kernel.img
 ```
 
 `KERNEL_BRANCH` selects the branch, `KERNEL_DIR` the clone (default `~/dby-w09-twrp-kernel`), `KERNEL_URL` the repository, `JOBS` the parallel jobs.
@@ -141,7 +169,7 @@ To try another branch, give it its own directory:
 
 ```bash
 KERNEL_BRANCH=lineage-24.0-4.19.325 KERNEL_DIR=~/dby-w09-recovery-325 \
-    bash device/huawei/dby_w09/scripts/build_recovery_kernel.sh /path/to/stock/recovery.img dby_recovery_kernel_325.img
+    bash device/huawei/dby_w09/scripts/build_recovery_kernel.sh "$STOCK" dby_recovery_kernel_325.img
 ```
 
 Kernels based on `lineage-24.0` must contain commit `737b6759f` (`sde_fence: set timestamp after signaling`), otherwise they crash at the first screen draw. The current `lineage-24.0-4.19.325` branch head already does.
@@ -153,12 +181,12 @@ Kernels based on `lineage-24.0` must contain commit `737b6759f` (`sde_fence: set
 Without this step `/data` cannot be decrypted.
 
 ```bash
-python3 device/huawei/dby_w09/scripts/make_recovery_vbmeta.py /path/to/stock/recovery_vbmeta.img dby_recovery_vbmeta.img
+python3 device/huawei/dby_w09/scripts/make_recovery_vbmeta.py ~/dby-stock/vendor-tree/prebuilt/recovery_vbmeta.img   # option A dby_recovery_vbmeta.img
 ```
 
 ### 7. Flash
 
-Needs an unlocked bootloader. Keep your stock `recovery`, `recovery_ramdisk` and `recovery_vbmeta` images to go back.
+Needs an unlocked bootloader. Keep the stock `recovery`, `recovery_ramdisk` and `recovery_vbmeta` images to go back (Huawei's full OTA package of 4.2.0.208 contains all three).
 
 ```bash
 fastboot flash recovery dby_recovery_kernel.img
@@ -167,6 +195,32 @@ fastboot flash recovery_vbmeta dby_recovery_vbmeta.img
 ```
 
 After a change to OrangeFox only, flashing `recovery_ramdisk` is enough.
+
+## If a Source Disappears
+
+| Source | Used for | Fallback |
+| :--- | :--- | :--- |
+| GitLab vendor tree | stock files (option A) | option B, which only needs the OTA package |
+| Huawei download server | OTA package (option B) | option A, or your own copy of the ZIP (checked by SHA-256) |
+| `Faxcon/dby-w09-4.0` on GitHub | recovery kernel | your own clone, passed as `KERNEL_URL` |
+| OrangeFox and AOSP repositories | `fox_16.0` source | your own copy of the synced tree |
+
+To be independent of all of them, keep these while they are online:
+
+```bash
+git clone --mirror https://github.com/Faxcon/orangefox_device_huawei_dby_w09.git
+git clone --mirror https://github.com/Faxcon/dby-w09-4.0.git
+git clone --mirror https://gitlab.com/Faxcon/proprietary_vendor_huawei_dby_w09.git
+```
+
+plus `update_full_base.zip` and the synced `~/fox_16.0` directory.
+
+`fox_16.0_pinned.xml` records the exact commit of every source project of a tree that built. If a newer upstream `fox_16.0` no longer builds or the patches no longer apply, go back to it:
+
+```bash
+cp device/huawei/dby_w09/fox_16.0_pinned.xml .repo/manifests/
+repo init -m fox_16.0_pinned.xml && repo sync -c -j4 --no-tags
+```
 
 ## Feature Status (Hardware Verified)
 
@@ -229,7 +283,7 @@ A device-tree-only background daemon (`ramdisk_overlay/sbin/dby_charge_limit.sh`
 - `recovery.fstab` / `twrp.fstab` — AOSP v2 and recovery partition tables
 - `ramdisk_overlay/` — init `.rc` overrides (`binderfs` ordering, `keystore2.rc`, `health-hal-2-1`), base framework VINTF `manifest.xml`, `dby_prepdecrypt.sh`, `dby_twrp_usb.sh`, `prop_additions.txt`
 - `patches/` — minimal source patches for `fox_16.0` (plus legacy TWRP 11 reference patches under `bootable_recovery/0002..0005` — note `0002-gui-battery-fix-retainaspect-scaling.patch` is for `fox_16.0`)
-- `scripts/` — kernel builder, header `v0` ramdisk repacker, ramdisk checker, proprietary crypto blob stager, `recovery_vbmeta` re-signer
+- `scripts/` — OTA extractor, kernel builder, header `v0` ramdisk repacker, ramdisk checker, proprietary crypto blob stager, `recovery_vbmeta` re-signer
 
 No proprietary dumps, stock images, prebuilt binaries, or personal keys are stored in this repository.
 

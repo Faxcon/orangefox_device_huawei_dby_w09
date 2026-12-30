@@ -5,7 +5,9 @@ The first stock device tree gets a ramoops node, for crash logs in /sys/fs/pstor
 the patch level are the ones of the LineageOS 19.1 boot image: keymaster compares them with those the
 /data keys were made with.
 
-usage: pack_recovery_kernel.py <Image.gz> <stock recovery.img> <dtc> <output image>
+usage: pack_recovery_kernel.py <Image.gz> <stock parts> <dtc> <output image>
+<stock parts> is the stock recovery.img, or a directory with boot_ramdisk.gz, recovery_dtbo and
+recovery_dtb.img, like prebuilt/ of the vendor tree (its ramdisk is the same as the one in recovery.img).
 """
 import os
 import struct
@@ -35,6 +37,13 @@ ANCHOR = "\t\tkerneldump {\n"
 
 
 def read_stock(path):
+    """Ramdisk, recovery_dtbo and dtb of the stock recovery image."""
+    if os.path.isdir(path):
+        parts = []
+        for name in ("boot_ramdisk.gz", "recovery_dtbo", "recovery_dtb.img"):
+            with open(os.path.join(path, name), "rb") as f:
+                parts.append(f.read())
+        return tuple(parts)
     with open(path, "rb") as f:
         data = f.read()
     if data[:8] != b"ANDROID!" or struct.unpack_from("<I", data, 40)[0] != 2:
