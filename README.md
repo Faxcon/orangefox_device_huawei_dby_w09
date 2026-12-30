@@ -1,6 +1,6 @@
 # OrangeFox Recovery (`fox_16.0`) Device Tree for Huawei MatePad 11 (DBY-W09)
 
-> **Status:** Working unofficial Alpha port — verified on hardware with LineageOS 22.2 (Android 15), including full `/data` decryption (both unlocked and PIN/pattern locked), all 5 dynamic `super` partitions, FastbootD, MTP, real `adb sideload`, backup, USB-OTG, MicroSD, and theme persistence.  
+> **Status:** Working unofficial Alpha port — verified on hardware with LineageOS 22.2 (Android 15), including full `/data` decryption (both unlocked and PIN/pattern locked; Android 17 `/data` decryption also verified, see below), all 5 dynamic `super` partitions, FastbootD, MTP, real `adb sideload`, backup, USB-OTG, MicroSD, and theme persistence.  
 > **Default Branch:** `fox_16.0` (targets the official [`OrangeFox/Manifest`](https://gitlab.com/OrangeFox/Manifest) `fox_16.0` / Android 16 / `R12.0` manifest).  
 > **Origin:** Forked from the decryption-capable TWRP 11 tree [`Faxcon/twrp_device_huawei_dby_w09`](https://github.com/Faxcon/twrp_device_huawei_dby_w09) (`twrp-11` @ `e0245da`).
 
@@ -14,7 +14,7 @@
 | **Architecture** | `arm64-v8a` / `armeabi-v7a` (A-only, `AB_OTA_UPDATER := false`) |
 | **Display** | `1600×2560` 120 Hz Video Mode panel (dual-plane SDE split in kernel) |
 | **Backlight** | `/sys/class/backlight/panel0-backlight/brightness` (hardware max `3932`) |
-| **Kernel (live-tested)** | Custom Linux **`4.19.157-perf+`** (`v13`, permissive SELinux patch for recovery) — [`Faxcon/dby-w09-4.0`](https://github.com/Faxcon/dby-w09-4.0) (`4.19.325` not yet live-tested as recovery kernel) |
+| **Kernel (live-tested)** | Custom Linux **`4.19.157-perf+`** (`v13`) and **`4.19.325`** builds, both with a permissive SELinux patch for recovery — [`Faxcon/dby-w09-4.0`](https://github.com/Faxcon/dby-w09-4.0) |
 | **Encryption** | FBE + hardware wrappedkey (`fileencryption=ice,wrappedkey`, `aes-256-cts`, `first_api_level=29` → fscrypt v1) |
 | **Dynamic Partitions** | `super` (`system`, `vendor`, `odm`, `hw_product`, `cust`) |
 | **Stock Base** | HarmonyOS 4.2 (Android 11 / SDK 30 base) |
@@ -31,7 +31,7 @@ Unlike standard Android devices, the Huawei MatePad 11 splits recovery into **4 
 | `recovery_vbmeta` | `sda24` | 1 MB | AVB metadata | Must use an empty-RoT re-signed image (`scripts/make_recovery_vbmeta.py`) for `/data` decryption |
 
 > A standard `mka recoveryimage` output cannot be flashed directly to `recovery_ramdisk` (`sda20`). Repack the ramdisk as header `v0` with an empty kernel using [`scripts/build_ramdisk.sh`](scripts/build_ramdisk.sh) / [`scripts/repack_recovery_ramdisk.sh`](scripts/repack_recovery_ramdisk.sh).  
-> Measured `fox_16.0` `recovery_ramdisk` size (A-only): **`gzip -9` ≈ 27.8 MB**, **`lzma -9` ≈ 15.6 MB** (DBY-W09 kernel supports `CONFIG_RD_GZIP=y` and `CONFIG_RD_LZMA=y`).
+> Measured `fox_16.0` `recovery_ramdisk` size (A-only): **`gzip -9` ≈ 27.8 MB**, **`lzma -9` ≈ 16.2 MB** (DBY-W09 kernel supports `CONFIG_RD_GZIP=y` and `CONFIG_RD_LZMA=y`).
 
 ## Target Build Environment (`fox_16.0`)
 
@@ -93,7 +93,7 @@ bash device/huawei/dby_w09/scripts/build_ramdisk.sh \
 
 | Feature | OrangeFox `fox_16.0` (R12.0) |
 | :--- | :---: |
-| Fits within 32 MB `recovery_ramdisk` | Working (`gzip -9`: ~27.8 MB, `lzma -9`: ~15.6 MB) |
+| Fits within 32 MB `recovery_ramdisk` | Working (`gzip -9`: ~27.8 MB, `lzma -9`: ~16.2 MB) |
 | Full-screen `1600×2560` GUI, backlight & sleep/wake | Working |
 | Touch input (`aptouch_daemon` + watchdog) & swipe-to-unlock | Working |
 | Battery percentage & charging icon scaling (`1600×2560`) | Working (`OF_USE_LEGACY_BATTERY_SERVICES := 1` + `0002` patch) |
@@ -110,7 +110,7 @@ bash device/huawei/dby_w09/scripts/build_ramdisk.sh \
 | `/data` decryption — LineageOS 22.2 (A15, PIN / pattern locked) | Working |
 | Backup (`/boot`, `96 MB`, `96 MB/sec`, `.sha2` verified) | Working (`/data` restore not yet tested) |
 | Reboot (`Recovery`, `Fastboot`, `Bootloader`, `System`) & `Power Off` | Working |
-| LineageOS 24.0 (Android 17) compatibility | Pending (not yet tested; A17 kernel must include `737b6759f`) |
+| `/data` decryption — LineageOS 24.0 (Android 17) | Working (tested with a `4.19.325` recovery kernel and a locally modified ramdisk that adds a Linux boot selector, not part of this repository; the kernel must include `737b6759f`) |
 
 ## Key Technical Fixes for `fox_16.0` on DBY-W09
 
@@ -142,7 +142,7 @@ A device-tree-only background daemon (`ramdisk_overlay/sbin/dby_charge_limit.sh`
 - **Behavior:** polls every `30s`. At `capacity >= limit`, writes `0` to `/sys/class/power_supply/battery/charging_enabled`; at `capacity <= limit - 5` (hysteresis), resumes charging (`1`). When the config file is absent, `0`, or outside `50`–`99`, charging remains enabled. Automatically skipped in FastbootD.
 - **Live test & kernel notes:**
   - **Live-tested on hardware** with recovery kernel **`4.19.157-perf+`** (`v13`, permissive SELinux patch): setting `80` at `92%` switched `charging_enabled=1->0`, `status=Not charging`, `current_now=-4`.
-  - **Compatibility with `4.19.325` (LineageOS 22.2 / 24.0):** `POWER_SUPPLY_PROP_CHARGING_ENABLED` is present in `drivers/power/supply/qcom/qpnp-smb5.c` (`lines 1977, 2151, 2301, 2356`), so it is expected to work on `4.19.325` as well, though it has **not** yet been live-tested in recovery with `4.19.325`. *(If using a `4.19.325` kernel on `recovery` (`sda19`), ensure it includes the `sde_fence: set timestamp after signaling` fix.)*
+  - **Also works with `4.19.325`.** *(If using a `4.19.325` kernel on `recovery` (`sda19`), ensure it includes the `sde_fence: set timestamp after signaling` fix.)*
 
 ## Repository Structure
 
