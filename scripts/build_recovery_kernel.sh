@@ -1,35 +1,33 @@
 #!/usr/bin/env bash
-# Build the TWRP recovery kernel: the LineageOS 19.1 kernel branch plus one patch that makes SELinux
+# Build the recovery kernel: the master branch of the kernel repository plus one patch that makes SELinux
 # permissive. The patch goes only into the copy this script works on, never into a ROM kernel.
 #
 # usage: build_recovery_kernel.sh <stock parts> <output recovery.img>
 # <stock parts>: the stock recovery.img, or prebuilt/ of the vendor tree
 #
-# KERNEL_DIR     where the kernel is cloned to       (default: ~/dby-w09-twrp-kernel)
+# KERNEL_DIR     where the kernel is cloned to       (default: ~/dby-w09-recovery-kernel)
 # KERNEL_URL     repository or local clone           (default: github.com/Faxcon/dby-w09-4.0)
-# KERNEL_BRANCH  branch or tag                       (default: lineage-19.1-4.19.157)
+# KERNEL_BRANCH  branch or tag                       (default: master)
+# TOOLCHAIN_DIR  Android toolchain, downloaded there if missing (default: ~/dby-w09-toolchain)
 # JOBS           parallel jobs                       (default: all cores)
-# CLANG_DIR      AOSP clang to use instead of the host one (see fetch_toolchain.sh), together with
-# GCC_DIR        prebuilts/gcc/linux-x86 (GCC 4.9 binutils). Use both for 4.19.325 kernels.
-# Needs clang, aarch64-linux-gnu binutils, flex, bison, bc, python3 and mkbootimg in PATH
-# (mkbootimg: out/host/linux-x86/bin of the TWRP tree).
+# Needs curl, flex, bison, bc, python3, the C library headers and mkbootimg in PATH
+# (mkbootimg: out/host/linux-x86/bin of the OrangeFox tree).
 set -euo pipefail
 
 if [ $# -ne 2 ]; then
-    sed -n '2,16s/^# \{0,1\}//p' "$0"
+    sed -n '2,15s/^# \{0,1\}//p' "$0"
     exit 1
 fi
 STOCK="$(realpath "$1")"
 OUTPUT="$(realpath -m "$2")"
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 PATCH="$HERE/patches/kernel/0001-selinux-permissive-for-recovery.patch"
-KERNEL_DIR="${KERNEL_DIR:-$HOME/dby-w09-twrp-kernel}"
+KERNEL_DIR="${KERNEL_DIR:-$HOME/dby-w09-recovery-kernel}"
 KERNEL_URL="${KERNEL_URL:-https://github.com/Faxcon/dby-w09-4.0.git}"
-KERNEL_BRANCH="${KERNEL_BRANCH:-lineage-19.1-4.19.157}"
+KERNEL_BRANCH="${KERNEL_BRANCH:-master}"
 MARK="$KERNEL_DIR/.git/dby-twrp-kernel"
 
-[ -n "${CLANG_DIR:-}" ] || NEED="clang aarch64-linux-gnu-ld"
-for tool in ${NEED:-} flex bison bc python3 mkbootimg; do
+for tool in curl flex bison bc python3 mkbootimg; do
     command -v "$tool" > /dev/null || { echo "ERROR: $tool is not in PATH"; exit 1; }
 done
 
@@ -57,21 +55,18 @@ git -C "$KERNEL_DIR" apply "$PATCH"
 grep -q 'return 0; /\* temp recovery permissive \*/' "$KERNEL_DIR/security/selinux/avc.c"
 echo "SELinux: permissive (patches/kernel/0001)"
 
-# keep the build directory out of the image (__FILE__ in assert messages)
-NOPATH="-fmacro-prefix-map=$(realpath "$KERNEL_DIR")/="
-TOOLS=(CC=clang HOSTCC=clang CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 HOSTCFLAGS=-fcommon
-       LD="aarch64-linux-gnu-ld --noinhibit-exec" KCFLAGS="-Wno-error -fno-builtin-wcslen $NOPATH")
-if [ -n "${CLANG_DIR:-}" ]; then
-    # The Android toolchain of the tested 4.19.325 kernel: AOSP clang + GCC 4.9 binutils
-    CLANG_DIR="$(realpath "$CLANG_DIR")"
-    G="$(realpath "${GCC_DIR:?set GCC_DIR to prebuilts/gcc/linux-x86}")"
-    export PATH="$CLANG_DIR/bin:$PATH" LD_LIBRARY_PATH="$CLANG_DIR/lib64" CPATH="/usr/include:/usr/include/x86_64-linux-gnu"
-    ARM32="$G/arm/arm-linux-androideabi-4.9/bin/arm-linux-androidkernel-"
-    TOOLS=(CC=clang HOSTCC="$CLANG_DIR/bin/clang" HOSTCXX="$CLANG_DIR/bin/clang++" LLVM_IAS=0
-           CROSS_COMPILE="$G/aarch64/aarch64-linux-android-4.9/bin/aarch64-linux-android-"
-           CROSS_COMPILE_ARM32="$ARM32" CROSS_COMPILE_COMPAT="$ARM32" HOSTCFLAGS=-fuse-ld=lld KCFLAGS="$NOPATH"
-           HOSTLDFLAGS="-L/usr/lib/x86_64-linux-gnu -L/usr/lib64 -fuse-ld=lld")
-fi
+TOOLCHAIN_DIR="$(realpath -m "${TOOLCHAIN_DIR:-$HOME/dby-w09-toolchain}")"
+bash "$HERE/scripts/fetch_toolchain.sh" "$TOOLCHAIN_DIR"
+CLANG="$TOOLCHAIN_DIR/clang-r416183b1"
+GCC="$TOOLCHAIN_DIR/gcc"
+export PATH="$CLANG/bin:$PATH" LD_LIBRARY_PATH="$CLANG/lib64" CPATH="/usr/include:/usr/include/x86_64-linux-gnu"
+ARM32="$GCC/arm/arm-linux-androideabi-4.9/bin/arm-linux-androidkernel-"
+# KCFLAGS keeps the build directory out of the image (__FILE__ in assert messages)
+TOOLS=(CC=clang HOSTCC="$CLANG/bin/clang" HOSTCXX="$CLANG/bin/clang++" LLVM_IAS=0
+       CROSS_COMPILE="$GCC/aarch64/aarch64-linux-android-4.9/bin/aarch64-linux-android-"
+       CROSS_COMPILE_ARM32="$ARM32" CROSS_COMPILE_COMPAT="$ARM32" HOSTCFLAGS=-fuse-ld=lld
+       HOSTLDFLAGS="-L/usr/lib/x86_64-linux-gnu -L/usr/lib64 -fuse-ld=lld"
+       KCFLAGS="-fmacro-prefix-map=$(realpath "$KERNEL_DIR")/=")
 clang --version | head -1
 
 build() {

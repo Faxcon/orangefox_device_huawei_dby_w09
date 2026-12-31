@@ -1,6 +1,6 @@
 # OrangeFox Recovery (`fox_16.0`) Device Tree for Huawei MatePad 11 (DBY-W09)
 
-> **Status:** Working unofficial Alpha port — verified on hardware with LineageOS 22.2 (Android 15), including full `/data` decryption (both unlocked and PIN/pattern locked; Android 17 `/data` decryption also verified, see below), all 5 dynamic `super` partitions, FastbootD, MTP, real `adb sideload`, backup, USB-OTG, MicroSD, and theme persistence.  
+> **Status:** Unofficial Beta (release `R12.0_1`) for LineageOS 24.0 (Android 17): boot, screen, touch and `/data` decryption without a screen lock verified with the released files. Other features in the table below were verified on hardware with earlier builds.  
 > **Default Branch:** `fox_16.0` (targets the official [`OrangeFox/Manifest`](https://gitlab.com/OrangeFox/Manifest) `fox_16.0` / Android 16 / `R12.0` manifest).  
 > **Origin:** Forked from the decryption-capable TWRP 11 tree [`Faxcon/twrp_device_huawei_dby_w09`](https://github.com/Faxcon/twrp_device_huawei_dby_w09) (`twrp-11` @ `e0245da`).
 
@@ -14,7 +14,7 @@
 | **Architecture** | `arm64-v8a` / `armeabi-v7a` (A-only, `AB_OTA_UPDATER := false`) |
 | **Display** | `1600×2560` 120 Hz Video Mode panel (dual-plane SDE split in kernel) |
 | **Backlight** | `/sys/class/backlight/panel0-backlight/brightness` (hardware max `3932`) |
-| **Kernel (live-tested)** | Custom Linux **`4.19.157-perf+`** (`v13`) and **`4.19.325`** builds, both with a permissive SELinux patch for recovery — [`Faxcon/dby-w09-4.0`](https://github.com/Faxcon/dby-w09-4.0) |
+| **Kernel** | Linux **`4.19.325`** with a permissive SELinux patch for recovery — [`Faxcon/dby-w09-4.0`](https://github.com/Faxcon/dby-w09-4.0), branch `master` |
 | **Encryption** | FBE + hardware wrappedkey (`fileencryption=ice,wrappedkey`, `aes-256-cts`, `first_api_level=29` → fscrypt v1) |
 | **Dynamic Partitions** | `super` (`system`, `vendor`, `odm`, `hw_product`, `cust`) |
 | **Stock Base** | HarmonyOS 4.2 (Android 11 / SDK 30 base) |
@@ -49,7 +49,7 @@ The kernel is **not** built by the `fox_16.0` tree.
 
 - Linux x86_64 host with the usual Android build dependencies, `repo`, `python3`, `lzma` and `openssl`.
 - About 100 GB of free disk space (about 81 GB of source, 15 GB of `out/`), plus a few GB for the kernel.
-- For the kernel: `flex`, `bison`, `bc`, and a toolchain. For 4.19.325 use the Android one (see step 5); for 4.19.157 the host `clang` and `aarch64-linux-gnu` binutils are enough.
+- For the kernel: `curl`, `flex`, `bison`, `bc` and the C library headers. The compiler is downloaded by the kernel script.
 - **No tablet is needed to build.** All stock files come from public repositories (step 2b); none of them are in this one.
 
 ### 1. Sync the OrangeFox `fox_16.0` source
@@ -147,28 +147,16 @@ The script adds the overlay, properties and the stock crypto files to the finish
 
 ### 5. Recovery kernel (`recovery` partition)
 
-The script clones a kernel branch into its own directory, makes SELinux permissive **in that copy only** (`patches/kernel/0001-selinux-permissive-for-recovery.patch`), builds it with `vendor/dby_w09_defconfig` and packs it with the ramdisk, `recovery_dtbo` and device tree of the stock recovery.
-
 ```bash
 export PATH="$PWD/out/host/linux-x86/bin:$PATH"          # mkbootimg
-bash device/huawei/dby_w09/scripts/fetch_toolchain.sh ~/dby-toolchain      # once, for 4.19.325
-T=~/dby-toolchain
-CLANG_DIR=$T/clang-r416183b1 GCC_DIR=$T/gcc KERNEL_BRANCH=master \
-    bash device/huawei/dby_w09/scripts/build_recovery_kernel.sh "$STOCK" dby_recovery_kernel.img
+bash device/huawei/dby_w09/scripts/build_recovery_kernel.sh "$STOCK" dby_recovery_kernel.img
 ```
 
-`KERNEL_BRANCH` selects the branch, `KERNEL_DIR` the clone (default `~/dby-w09-twrp-kernel`), `KERNEL_URL` the repository, `JOBS` the parallel jobs.
+The script downloads the Android toolchain (once, about 2 GB on disk: AOSP clang `r416183b1` and the GCC 4.9 binutils of LineageOS, pinned to a commit), clones `master` of the kernel repository into its own directory, makes SELinux permissive **in that copy only** (`patches/kernel/0001-selinux-permissive-for-recovery.patch`), builds it with `vendor/dby_w09_defconfig` and packs it with the ramdisk, `recovery_dtbo` and device tree of the stock recovery.
 
-`CLANG_DIR` and `GCC_DIR` select the Android toolchain: AOSP clang `r416183b1` (12.0.7) and the GCC 4.9 binutils of LineageOS 19.1 (`aarch64` and `arm`). `fetch_toolchain.sh` downloads exactly these, pinned to a commit (about 2 GB on disk); a LineageOS 19.1 source tree already has them in `prebuilts/`, then pass those paths instead. Without the two variables the script uses the host `clang` and GNU `ld`, which does not work for 4.19.325.
+`TOOLCHAIN_DIR` selects where the toolchain is kept, `KERNEL_DIR` the clone, `KERNEL_BRANCH` another branch or tag, `KERNEL_URL` another repository, `JOBS` the parallel jobs.
 
-#### Which kernel branch?
-
-| Branch of `Faxcon/dby-w09-4.0` | What it is | As a recovery kernel |
-| :--- | :--- | :--- |
-| `master` | 4.19.325, LineageOS 24.0 (Android 17) kernel | **Tested** (commit `c3f318772`, `R12.0_1`): boots, screen and touch work, Android 17 `/data` decrypts. **Use this one if unsure.** |
-| `lineage-19.1-4.19.157` | LineageOS 19.1 kernel, **script default** | Tested, built with the host toolchain (commit `482dfa414`, clang 21.1.8, binutils 2.46) |
-
-Give each branch its own directory (`KERNEL_DIR`). Kernels based on `lineage-24.0` must contain commit `737b6759f` (`sde_fence: set timestamp after signaling`), otherwise they crash at the first screen draw; `master` does.
+The kernel of release `R12.0_1` is commit `c3f318772` of `master`, built this way; it boots, screen and touch work and Android 17 `/data` decrypts.
 
 **Never flash a permissive recovery kernel to `boot`.** Android would run without SELinux protection.
 
@@ -199,7 +187,7 @@ After a change to OrangeFox only, flashing `recovery_ramdisk` is enough.
 | GitLab vendor tree | stock files (option A) | option B, which only needs the OTA package |
 | Huawei download server | OTA package (option B) | option A, or your own copy of the ZIP (checked by SHA-256) |
 | `Faxcon/dby-w09-4.0` on GitHub | recovery kernel | your own clone, passed as `KERNEL_URL` |
-| AOSP and LineageOS repositories | kernel toolchain | the downloaded `~/dby-toolchain` directory |
+| AOSP and LineageOS repositories | kernel toolchain | the downloaded `~/dby-w09-toolchain` directory |
 | OrangeFox and AOSP repositories | `fox_16.0` source | your own copy of the synced tree |
 
 To be independent of all of them, keep these while they are online:
@@ -236,11 +224,9 @@ repo init -m fox_16.0_pinned.xml && repo sync -c -j4 --no-tags
 | FastbootD (`18d1:4ee0`, `is-userspace: yes`) | Working (`health-hal-2-1` started on `hwservicemanager.ready=true`) |
 | Dynamic `super` partitions (`system`, `vendor`, `odm` ext4; `hw_product`, `cust` erofs) | Working (`5/5` via `twrp mount` / `unmount`) |
 | MicroSD (`/external_sd`) & USB-OTG | Working |
-| `/data` decryption — LineageOS 22.2 (A15, unlocked `spblob v3`) | Working (ROM keys verified untouched) |
-| `/data` decryption — LineageOS 22.2 (A15, PIN / pattern locked) | Working |
 | Backup (`/boot`, `96 MB`, `96 MB/sec`, `.sha2` verified) | Working (`/data` restore not yet tested) |
 | Reboot (`Recovery`, `Fastboot`, `Bootloader`, `System`) & `Power Off` | Working |
-| `/data` decryption — LineageOS 24.0 (Android 17) | Working (tested with a `4.19.325` recovery kernel and a locally modified ramdisk, neither built exactly as described here; the kernel must include `737b6759f`) |
+| `/data` decryption — LineageOS 24.0 (Android 17), without a screen lock | Working |
 
 ## Key Technical Fixes for `fox_16.0` on DBY-W09
 
@@ -270,9 +256,6 @@ A device-tree-only background daemon (`ramdisk_overlay/sbin/dby_charge_limit.sh`
   cat /tmp/charge_limit.log
   ```
 - **Behavior:** polls every `30s`. At `capacity >= limit`, writes `0` to `/sys/class/power_supply/battery/charging_enabled`; at `capacity <= limit - 5` (hysteresis), resumes charging (`1`). When the config file is absent, `0`, or outside `50`–`99`, charging remains enabled. Automatically skipped in FastbootD.
-- **Live test & kernel notes:**
-  - **Live-tested on hardware** with recovery kernel **`4.19.157-perf+`** (`v13`, permissive SELinux patch): setting `80` at `92%` switched `charging_enabled=1->0`, `status=Not charging`, `current_now=-4`.
-  - **Also works with `4.19.325`.** *(For `lineage-24.0` based kernels see the `sde_fence` note in the build instructions.)*
 
 ## Repository Structure
 
