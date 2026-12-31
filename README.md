@@ -151,14 +151,15 @@ The script clones a kernel branch into its own directory, makes SELinux permissi
 
 ```bash
 export PATH="$PWD/out/host/linux-x86/bin:$PATH"          # mkbootimg
-P=~/lineage-19.1/prebuilts                               # any tree that has the two directories below
-CLANG_DIR=$P/clang/host/linux-x86/clang-r416183b1 GCC_DIR=$P/gcc/linux-x86 KERNEL_BRANCH=master \
+bash device/huawei/dby_w09/scripts/fetch_toolchain.sh ~/dby-toolchain      # once, for 4.19.325
+T=~/dby-toolchain
+CLANG_DIR=$T/clang-r416183b1 GCC_DIR=$T/gcc KERNEL_BRANCH=master \
     bash device/huawei/dby_w09/scripts/build_recovery_kernel.sh "$STOCK" dby_recovery_kernel.img
 ```
 
 `KERNEL_BRANCH` selects the branch, `KERNEL_DIR` the clone (default `~/dby-w09-twrp-kernel`), `KERNEL_URL` the repository, `JOBS` the parallel jobs.
 
-`CLANG_DIR` and `GCC_DIR` select the Android toolchain: AOSP clang `r416183b1` (12.0.7) and the GCC 4.9 binutils of `prebuilts/gcc/linux-x86` (`aarch64` and `arm`), both part of a LineageOS 19.1 source tree. Without them the script uses the host `clang` and GNU `ld`.
+`CLANG_DIR` and `GCC_DIR` select the Android toolchain: AOSP clang `r416183b1` (12.0.7) and the GCC 4.9 binutils of LineageOS 19.1 (`aarch64` and `arm`). `fetch_toolchain.sh` downloads exactly these, pinned to a commit (about 2 GB on disk); a LineageOS 19.1 source tree already has them in `prebuilts/`, then pass those paths instead. Without the two variables the script uses the host `clang` and GNU `ld`, which does not work for 4.19.325.
 
 #### Which kernel branch?
 
@@ -198,6 +199,7 @@ After a change to OrangeFox only, flashing `recovery_ramdisk` is enough.
 | GitLab vendor tree | stock files (option A) | option B, which only needs the OTA package |
 | Huawei download server | OTA package (option B) | option A, or your own copy of the ZIP (checked by SHA-256) |
 | `Faxcon/dby-w09-4.0` on GitHub | recovery kernel | your own clone, passed as `KERNEL_URL` |
+| AOSP and LineageOS repositories | kernel toolchain | the downloaded `~/dby-toolchain` directory |
 | OrangeFox and AOSP repositories | `fox_16.0` source | your own copy of the synced tree |
 
 To be independent of all of them, keep these while they are online:
@@ -208,7 +210,7 @@ git clone --mirror https://github.com/Faxcon/dby-w09-4.0.git
 git clone --mirror https://gitlab.com/Faxcon/proprietary_vendor_huawei_dby_w09.git
 ```
 
-plus `update_full_base.zip` and the synced `~/fox_16.0` directory.
+plus `update_full_base.zip`, the toolchain directory and the synced `~/fox_16.0` directory.
 
 `fox_16.0_pinned.xml` records the exact commit of every source project of a tree that built. If a newer upstream `fox_16.0` no longer builds or the patches no longer apply, go back to it:
 
@@ -278,7 +280,7 @@ A device-tree-only background daemon (`ramdisk_overlay/sbin/dby_charge_limit.sh`
 - `recovery.fstab` / `twrp.fstab` — AOSP v2 and recovery partition tables
 - `ramdisk_overlay/` — init `.rc` overrides (`binderfs` ordering, `keystore2.rc`, `health-hal-2-1`), base framework VINTF `manifest.xml`, `dby_prepdecrypt.sh`, `dby_twrp_usb.sh`, `prop_additions.txt`
 - `patches/` — minimal source patches for `fox_16.0` (plus legacy TWRP 11 reference patches under `bootable_recovery/0002..0005` — note `0002-gui-battery-fix-retainaspect-scaling.patch` is for `fox_16.0`)
-- `scripts/` — OTA extractor, kernel builder, header `v0` ramdisk repacker, ramdisk checker, proprietary crypto blob stager, `recovery_vbmeta` re-signer
+- `scripts/` — OTA extractor, toolchain downloader, kernel builder, header `v0` ramdisk repacker, ramdisk checker, proprietary crypto blob stager, `recovery_vbmeta` re-signer
 
 No proprietary dumps, stock images, prebuilt binaries, or personal keys are stored in this repository.
 

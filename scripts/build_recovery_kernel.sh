@@ -9,7 +9,7 @@
 # KERNEL_URL     repository or local clone           (default: github.com/Faxcon/dby-w09-4.0)
 # KERNEL_BRANCH  branch or tag                       (default: lineage-19.1-4.19.157)
 # JOBS           parallel jobs                       (default: all cores)
-# CLANG_DIR      AOSP clang to use instead of the host one, together with
+# CLANG_DIR      AOSP clang to use instead of the host one (see fetch_toolchain.sh), together with
 # GCC_DIR        prebuilts/gcc/linux-x86 (GCC 4.9 binutils). Use both for 4.19.325 kernels.
 # Needs clang, aarch64-linux-gnu binutils, flex, bison, bc, python3 and mkbootimg in PATH
 # (mkbootimg: out/host/linux-x86/bin of the TWRP tree).
