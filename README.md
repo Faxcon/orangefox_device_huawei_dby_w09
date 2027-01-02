@@ -1,6 +1,6 @@
 # OrangeFox Recovery (`fox_16.0`) Device Tree for Huawei MatePad 11 (DBY-W09)
 
-> **Status:** Unofficial Beta (release `R12.0_1`) for LineageOS 24.0 (Android 17): boot, screen, touch and `/data` decryption without a screen lock verified with the released files. Other features in the table below were verified on hardware with earlier builds.  
+> **Status:** Unofficial Beta (release `R12.0_1b`: `R12.0_1` plus a fix for Format Data, not tested on the tablet yet) for LineageOS 24.0 (Android 17): boot, screen, touch and `/data` decryption without a screen lock verified with the files of `R12.0_1`. Other features in the table below were verified on hardware with earlier builds.  
 > **Default Branch:** `fox_16.0` (targets the official [`OrangeFox/Manifest`](https://gitlab.com/OrangeFox/Manifest) `fox_16.0` / Android 16 / `R12.0` manifest).  
 > **Origin:** Forked from the decryption-capable TWRP 11 tree [`Faxcon/twrp_device_huawei_dby_w09`](https://github.com/Faxcon/twrp_device_huawei_dby_w09) (`twrp-11` @ `e0245da`).
 

@@ -46,6 +46,10 @@ echo "=== START ===" > "$LOG"
 # computers whose key is in the image, and TWRP cannot ask on the screen.
 /system/bin/resetprop ro.adb.secure 0 2>>"$LOG"
 echo "ADB_SECURE=[$(getprop ro.adb.secure)]" >> "$LOG"
+# Huawei's /vendor/build.prop says virtual A/B, but the tablet has no slots. Recovery would look for
+# system_b before it formats /data, fail and stop.
+/system/bin/resetprop ro.virtual_ab.enabled false 2>>"$LOG"
+echo "VIRTUAL_AB=[$(getprop ro.virtual_ab.enabled)]" >> "$LOG"
 
 stop usb_port 2>/dev/null
 killall usb_port 2>/dev/null
